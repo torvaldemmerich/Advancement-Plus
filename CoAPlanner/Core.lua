@@ -2,7 +2,7 @@
 local ADDON, ns = ...
 CoAPlanner = ns
 ns.name = ADDON
-ns.version = "0.1.0"
+ns.version = "0.3.0"
 
 BINDING_HEADER_COAPLANNER = "CoA Talents"
 BINDING_NAME_COAPLANNER_TOGGLE = "Toggle CoA Talents"
