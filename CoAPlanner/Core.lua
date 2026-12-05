@@ -1,0 +1,131 @@
+-- Core: addon table, event dispatch, saved variables, slash command.
+local ADDON, ns = ...
+CoAPlanner = ns
+ns.name = ADDON
+ns.version = "0.1.0"
+
+BINDING_HEADER_COAPLANNER = "CoA Talents"
+BINDING_NAME_COAPLANNER_TOGGLE = "Toggle CoA Talents"
+BINDING_NAME_COAPLANNER_VANITY = "CoA Talents: Vanity tab"
+
+local DEFAULTS = {
+    scale = 0.9,
+    point = nil,          -- { point, relativePoint, x, y }
+    replaceDefault = false,
+}
+
+local eventFrame = CreateFrame("Frame")
+local handlers = {}
+
+local function Dispatch(event, ...)
+    local list = handlers[event]
+    if not list then return end
+    for i = 1, #list do
+        list[i](event, ...)
+    end
+end
+
+-- Register fn(event, ...) for an event. Several handlers per event are allowed.
+-- Game events go through a frame; the client's custom events (e.g. ASCENSION_STORE_COLLECTION_ITEM_LEARNED)
+-- are not frame events and are delivered through C_Hook, which accepts registrations from addons.
+function ns.On(event, fn)
+    local list = handlers[event]
+    if not list then
+        list = {}
+        handlers[event] = list
+        local ok = pcall(eventFrame.RegisterEvent, eventFrame, event)
+        if not ok and C_Hook and C_Hook.Register then
+            C_Hook:Register(handlers, event, function(...) Dispatch(event, ...) end)
+        end
+    end
+    list[#list + 1] = fn
+end
+
+-- Client custom events only (never frame events), e.g. ASCENSION_STORE_COLLECTION_ITEM_LEARNED.
+local custom = {}
+function ns.OnCustom(event, fn)
+    if not (C_Hook and C_Hook.Register) then return end
+    local list = custom[event]
+    if not list then
+        list = {}
+        custom[event] = list
+        C_Hook:Register(custom, event, function(...)
+            for i = 1, #list do list[i](event, ...) end
+        end)
+    end
+    list[#list + 1] = fn
+end
+
+eventFrame:SetScript("OnEvent", function(_, event, ...) Dispatch(event, ...) end)
+
+function ns.Print(msg)
+    DEFAULT_CHAT_FRAME:AddMessage("|cffe2b84fCoA Talents:|r " .. tostring(msg))
+end
+
+ns.On("ADDON_LOADED", function(_, name)
+    if name ~= ADDON then return end
+    CoAPlannerDB = CoAPlannerDB or {}
+    for key, value in pairs(DEFAULTS) do
+        if CoAPlannerDB[key] == nil then
+            CoAPlannerDB[key] = value
+        end
+    end
+    ns.db = CoAPlannerDB
+end)
+
+local function ShowHelp()
+    ns.Print("/coat - open or close the window")
+    ns.Print("/coat scale <0.5-1.5> - window scale (now " .. tostring(ns.db and ns.db.scale) .. ")")
+    ns.Print("/coat replace on|off - open this window with the Talents key instead of the default one")
+    ns.Print("/coat vanity - open the Vanity collection")
+    ns.Print("/coat vanitydump - save the raw Vanity data for troubleshooting (/coat vanitydump clear removes it)")
+    ns.Print("/coat classic - open the default Character Advancement window")
+    ns.Print("/coat debug - print what the addon reads from the game")
+end
+
+SLASH_COAPLANNER1 = "/coat"
+SLASH_COAPLANNER2 = "/coaplanner"
+SlashCmdList.COAPLANNER = function(msg)
+    local command, arg = strmatch(strlower(msg or ""), "^%s*(%S*)%s*(.-)%s*$")
+    if command == "" then
+        ns.UI:Toggle()
+    elseif command == "scale" then
+        local value = tonumber(arg)
+        if value and value >= 0.5 and value <= 1.5 then
+            ns.db.scale = value
+            ns.UI:ApplyScale()
+        else
+            ns.Print("Usage: /coat scale 0.9")
+        end
+    elseif command == "replace" then
+        if arg == "on" or arg == "off" then
+            ns.db.replaceDefault = (arg == "on")
+            ns.UI:UpdateReplaceDefault()
+            ns.Print("Talents key opens " .. (ns.db.replaceDefault and "this window." or "the default window."))
+        else
+            ns.Print("Usage: /coat replace on|off")
+        end
+    elseif command == "vanity" then
+        ns.VanityUI:Toggle()
+    elseif command == "vanitydump" then
+        if arg == "clear" then
+            ns.db.vanityDump = nil
+            ns.Print("Vanity dump removed from the saved settings.")
+        else
+            if not ns.VanityData.IsLoaded() then ns.VanityData.Load() end
+            local dump, err = ns.VanityData.Dump()
+            if dump then
+                ns.Print(string.format("Vanity dump saved: %d items, %d fields. Type /reload to write it to disk.",
+                    dump.count, #dump.fields))
+            else
+                ns.Print(err)
+            end
+        end
+    elseif command == "classic" then
+        ns.UI:OpenClassic()
+    elseif command == "debug" then
+        ns.State.Debug()
+    else
+        ShowHelp()
+    end
+end

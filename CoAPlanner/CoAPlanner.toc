@@ -4,7 +4,15 @@
 ## Version: 0.1.0
 ## SavedVariables: CoAPlannerDB
 
+Core.lua
 Data\TabIds.lua
+Theme.lua
 Api.lua
 State.lua
 Share.lua
+Ui\Node.lua
+Ui\Tree.lua
+Ui\Footer.lua
+Ui\SpecView.lua
+Ui\SharePopup.lua
+Ui\Frame.lua

@@ -1,0 +1,8 @@
+<Bindings>
+    <Binding name="COAPLANNER_TOGGLE" header="COAPLANNER">
+        CoAPlanner.UI:Toggle()
+    </Binding>
+    <Binding name="COAPLANNER_VANITY" header="COAPLANNER">
+        CoAPlanner.VanityUI:Toggle()
+    </Binding>
+</Bindings>

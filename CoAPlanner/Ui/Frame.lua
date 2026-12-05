@@ -1,0 +1,565 @@
+-- Frame: the main window. Owns the view (talents / specs), refresh scheduling and user actions.
+local _, ns = ...
+local T = ns.Theme
+local Api = ns.Api
+local UI = {}
+ns.UI = UI
+
+local HEADER_H, GAP, MIN_W = 60, 20, 1180
+
+local REFRESH_EVENTS = {
+    "CHARACTER_ADVANCEMENT_PENDING_BUILD_UPDATED",
+    "CHARACTER_ADVANCEMENT_ENTRY_PATCHED",
+    "ASCENSION_KNOWN_ENTRIES_UPDATED",
+    "ASCENSION_KNOWN_ENTRY_UPDATED",
+    "ASCENSION_KNOWN_ENTRY_REMOVED",
+    "ASCENSION_CA_SPECIALIZATION_ACTIVE_ID_CHANGED",
+    "LEARNED_SPELL_IN_TAB",
+    "PLAYER_LEVEL_UP",
+    "BAG_UPDATE",
+    "PLAYER_REGEN_DISABLED",
+    "PLAYER_REGEN_ENABLED",
+}
+
+local function Chip(parent, label, tooltip)
+    local f = T.Panel(parent, T.c.window, T.c.border2, "round")
+    f:SetSize(150, 32)
+    f.label = T.Text(f, 12, T.c.muted, T.font.body)
+    f.label:SetPoint("LEFT", 12, 0)
+    f.label:SetText(label)
+    f.value = T.Text(f, 15, T.c.text, T.font.bold)
+    f.value:SetPoint("LEFT", f.label, "RIGHT", 8, 0)
+    f:EnableMouse(true)
+    f:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+        GameTooltip:SetText(label, 1, 1, 1)
+        GameTooltip:AddLine(tooltip, nil, nil, nil, true)
+        GameTooltip:Show()
+    end)
+    f:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    return f
+end
+
+function UI:Create()
+    if self.frame then return end
+    local f = CreateFrame("Frame", "CoAPlannerFrame", UIParent)
+    T.Paint(f, T.c.window, T.c.border2, "round")
+    f:SetSize(1140, 760)
+    f:SetFrameStrata("HIGH")
+    f:SetToplevel(true)
+    f:SetClampedToScreen(true)
+    f:SetMovable(true)
+    f:EnableMouse(true)
+    f:Hide()
+    tinsert(UISpecialFrames, "CoAPlannerFrame") -- ESC closes it
+    self.frame = f
+
+    -- One window, two pages (Talents, Vanity) switched by the tabs under the window, like the game's window.
+    local page = CreateFrame("Frame", nil, f)
+    page:SetAllPoints(f)
+    self.talentPage = page
+
+    -- Header
+    local header = T.Panel(page, T.c.surface, T.c.border, 1)
+    header:SetPoint("TOPLEFT", 4, -4)
+    header:SetPoint("TOPRIGHT", -4, -4)
+    header:SetHeight(HEADER_H)
+    header:EnableMouse(true)
+    header:RegisterForDrag("LeftButton")
+    header:SetScript("OnDragStart", function() UI:StartDrag() end)
+    header:SetScript("OnDragStop", function() UI:StopDrag() end)
+    self.header = header
+
+    local iconFrame = T.Panel(header, T.c.selection, T.c.accent, 1)
+    iconFrame:SetSize(36, 36)
+    iconFrame:SetPoint("LEFT", 20, 0)
+    self.icon = iconFrame:CreateTexture(nil, "ARTWORK")
+    self.icon:SetPoint("TOPLEFT", 2, -2)
+    self.icon:SetPoint("BOTTOMRIGHT", -2, 2)
+    self.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+
+    self.className = T.Text(header, 20, T.c.text, T.font.head)
+    self.className:SetPoint("LEFT", iconFrame, "RIGHT", 12, 0)
+
+    -- Specialization slots (the game's "Specialization I-XX"): each keeps its own build.
+    self.slotButton = T.Button(header, 190, 36, "", "accent")
+    self.slotButton:SetPoint("LEFT", self.className, "RIGHT", 14, 0)
+    T.AddArrow(self.slotButton)
+    self.slotButton:SetScript("OnClick", function(b) UI.slotsMenu:Toggle(b) end)
+    self.slotButton.tooltipTitle = "Specialization slots"
+    self.slotButton.tooltipText = "Each slot keeps its own build. Click to switch slots or rename them."
+
+    self.specButton = T.Button(header, 180, 36, "", "secondary")
+    self.specButton:SetPoint("LEFT", self.slotButton, "RIGHT", 8, 0)
+    T.AddArrow(self.specButton)
+    self.specButton:SetScript("OnClick", function() UI:ToggleSpecs() end)
+    self.specButton.tooltipTitle = "Specializations"
+    self.specButton.tooltipText = "View or switch your specialization."
+
+    self.levelText = T.Text(header, 13, T.c.muted, T.font.body)
+    self.levelText:SetPoint("LEFT", self.specButton, "RIGHT", 14, 0)
+
+    self.close = T.Button(header, 36, 36, "X", "secondary")
+    self.close:SetPoint("RIGHT", -20, 0)
+    self.close:SetScript("OnClick", function() f:Hide() end)
+    self.close.tooltipTitle = "Close"
+
+    self.classicButton = T.Button(header, 76, 36, "Classic", "secondary")
+    self.classicButton:SetPoint("RIGHT", self.close, "LEFT", -8, 0)
+    self.classicButton:SetScript("OnClick", function() UI:OpenClassic() end)
+    self.classicButton.tooltipTitle = "Default window"
+    self.classicButton.tooltipText = "Open the default Character Advancement window."
+
+    self.importButton = T.Button(header, 76, 36, "Import", "secondary")
+    self.importButton:SetPoint("RIGHT", self.classicButton, "LEFT", -8, 0)
+    self.importButton:SetScript("OnClick", function() StaticPopup_Show("COAPLANNER_IMPORT") end)
+    self.importButton.tooltipTitle = "Import a coa-core.cc link"
+
+    self.shareButton = T.Button(header, 84, 36, "Share", "accent")
+    self.shareButton:SetPoint("RIGHT", self.importButton, "LEFT", -8, 0)
+    self.shareButton:SetScript("OnClick", function() UI:Share() end)
+    self.shareButton:SetScript("OnUpdate", function(b, elapsed)
+        if b.resetIn then
+            b.resetIn = b.resetIn - elapsed
+            if b.resetIn <= 0 then
+                b.resetIn = nil
+                b.label:SetText("Share")
+                b.style = "accent"
+                b:Repaint()
+            end
+        end
+    end)
+    self.shareButton.tooltipTitle = "Share to coa-core.cc"
+    self.shareButton.tooltipText = "Copy a coa-core.cc calculator link of the build shown (staged changes included) to the clipboard."
+
+
+    -- Toolbar (search), share strip, body, footer
+    self.toolbar = ns.Toolbar.Create(page)
+    self.toolbar.frame:SetPoint("TOPLEFT", header, "BOTTOMLEFT", 0, -4)
+    self.toolbar.frame:SetPoint("TOPRIGHT", header, "BOTTOMRIGHT", 0, -4)
+    self.slotsMenu = ns.SlotsMenu.Create(page)
+
+    -- Point chips sit on the right of the toolbar row.
+    local bar = self.toolbar.frame
+    self.specChip = Chip(bar, "Spec points",
+        "Talent points for your specialization tree (the game calls them Talent Essence). Spent / available at your level.")
+    self.specChip:SetPoint("RIGHT", bar, "RIGHT", -20, 0)
+    self.classChip = Chip(bar, "Class points",
+        "Talent points for your class tree (the game calls them Ability Essence). Spent / available at your level.")
+    self.classChip:SetPoint("RIGHT", self.specChip, "LEFT", -8, 0)
+
+    self.share = ns.SharePopup.Create(page)
+    self.share.frame:SetPoint("TOPLEFT", self.toolbar.frame, "BOTTOMLEFT")
+    self.share.frame:SetPoint("TOPRIGHT", self.toolbar.frame, "BOTTOMRIGHT")
+
+    self.body = CreateFrame("Frame", nil, page)
+    self.classTree = ns.Tree.Create(self.body)
+    self.specTree = ns.Tree.Create(self.body)
+    self.specView = ns.SpecView.Create(self.body)
+    self.specView.frame:SetAllPoints(self.body)
+
+    self.footer = ns.Footer.Create(page)
+    self.footer.frame:SetPoint("BOTTOMLEFT", 4, 4)
+    self.footer.frame:SetPoint("BOTTOMRIGHT", -4, 4)
+
+    self.message = T.Text(self.body, 16, T.c.muted, T.font.body)
+    self.message:SetPoint("CENTER")
+
+    -- Vanity page and the tabs
+    self.vanityPage = ns.VanityUI:Create(f)
+    self:CreateTabs()
+
+    f:SetScript("OnShow", function()
+        UI.view = Api.IsAvailable() and Api.ActiveSpecID() and "talents" or "specs"
+        UI:SetTab(UI.tab or (ns.db and ns.db.tab) or "talents")
+        PlaySound("igCharacterInfoOpen")
+    end)
+    f:SetScript("OnHide", function()
+        UI.share:Close()
+        UI.slotsMenu:Hide()
+        PlaySound("igCharacterInfoClose")
+        if not UI.suppressUnsaved and Api.IsAvailable() and Api.IsPending() then
+            StaticPopup_Show("COAPLANNER_UNSAVED")
+        end
+        UI.suppressUnsaved = nil
+    end)
+    f:SetScript("OnUpdate", function()
+        if UI.dirty and UI.tab ~= "vanity" then
+            UI.dirty = false
+            UI:Render()
+        end
+    end)
+
+    for _, event in ipairs(REFRESH_EVENTS) do
+        ns.On(event, function() UI:MarkDirty() end)
+    end
+    ns.On("CHARACTER_ADVANCEMENT_UPDATE_ENTRIES_RESULT", function(_, success, reason)
+        if success then
+            ns.Print("Talent changes applied.")
+        elseif reason then
+            ns.Print("The server refused the changes: " .. tostring(_G[reason] or reason))
+        end
+        UI:MarkDirty()
+    end)
+
+    self:ApplyScale()
+    self:RestorePosition()
+end
+
+function UI:RestorePosition()
+    local f = self.frame
+    f:ClearAllPoints()
+    local p = ns.db and ns.db.point
+    if p then
+        f:SetPoint(p[1], UIParent, p[2], p[3], p[4])
+    else
+        f:SetPoint("CENTER", UIParent, "CENTER", 0, 20)
+    end
+end
+
+function UI:ApplyScale()
+    if self.slotsMenu then self.slotsMenu:Hide() end
+    if self.frame then
+        self.frame:SetScale(ns.db and ns.db.scale or 0.9)
+    end
+end
+
+function UI:MarkDirty()
+    if self.frame and self.frame:IsShown() then
+        self.dirty = true
+    end
+end
+
+function UI:Refresh()
+    self.dirty = false
+    self:Render()
+end
+
+function UI:Render()
+    local model = ns.State.Build()
+    self.model = model
+    local f = self.frame
+
+    if not model.ok then
+        self.message:SetText(model.error or "Talent data is not available yet.")
+        self.message:Show()
+        self.classTree.frame:Hide()
+        self.specTree.frame:Hide()
+        self.specView.frame:Hide()
+        return
+    end
+    self.message:Hide()
+    if not model.specTree then
+        self.view = "specs"
+    end
+
+    -- Header
+    local spec = model.spec
+    self.icon:SetTexture("Interface\\Icons\\" .. (spec and spec.SpecFilename or "INV_Misc_QuestionMark"))
+    local first = model.class.nodes[1]
+    self.className:SetText((first and first.entry.Class) or model.classToken)
+    local Slots = ns.Slots
+    if Slots.IsAvailable() then
+        self.slotButton.label:SetText(Slots.Name(Slots.Active() or 1))
+        self.slotButton:SetWidth(math.min(math.max(self.slotButton.label:GetStringWidth() + 48, 150), 260))
+        self.slotButton:Show()
+        self.specButton:SetPoint("LEFT", self.slotButton, "RIGHT", 8, 0)
+        if self.slotsMenu:IsShown() then self.slotsMenu:Render() end
+    else
+        self.slotButton:Hide()
+        self.specButton:SetPoint("LEFT", self.className, "RIGHT", 14, 0)
+    end
+    self.specButton.label:SetText(self.view == "specs" and "Back to talents" or (spec and spec.Name or "Choose a spec"))
+    T.Shown(self.specButton.arrow, self.view ~= "specs")
+    self.specButton:Repaint()
+    self.levelText:SetText("Level " .. (model.level or "?"))
+    self:SetChip(self.classChip, model.class)
+    self:SetChip(self.specChip, model.specTree)
+
+    local url = ns.Share.BuildUrl(model)
+    self.share:Update(url)
+    T.SetButtonEnabled(self.shareButton, url ~= nil)
+    T.SetButtonEnabled(self.importButton, model.specTree ~= nil)
+
+    -- Body layout
+    local talents = self.view ~= "specs"
+    local query = talents and ns.Search.Normalize(self.search) or nil
+    local cw, ch = self.classTree:Render(model.class, "CLASS  ·  " .. string.upper(self.className:GetText() or ""), query)
+    local hits = self.classTree.hits
+    local sw, sh = 0, 0
+    if model.specTree then
+        sw, sh = self.specTree:Render(model.specTree, "SPEC  ·  " .. string.upper(spec and spec.Name or ""), query)
+        hits = hits + self.specTree.hits
+    end
+    self.toolbar:Render(talents, query, hits)
+    local bodyW = cw + (sw > 0 and (GAP + sw) or 0)
+    local bodyH = math.max(ch, sh, 520)
+    local top = 4 + HEADER_H + 4 + ns.Toolbar.HEIGHT + (self.share:IsOpen() and self.share.frame:GetHeight() or 0) + GAP
+
+    self.body:ClearAllPoints()
+    self.body:SetPoint("TOPLEFT", f, "TOPLEFT", GAP, -top)
+    self.body:SetSize(math.max(bodyW, MIN_W), bodyH)
+    self.talentSize = { math.max(bodyW, MIN_W) + GAP * 2, top + bodyH + GAP + self.footer.frame:GetHeight() + 4 }
+    self:ApplySize()
+
+    self.classTree.frame:ClearAllPoints()
+    self.classTree.frame:SetPoint("TOPLEFT", self.body, "TOPLEFT", math.max(0, (math.max(bodyW, MIN_W) - bodyW) / 2), 0)
+    self.specTree.frame:ClearAllPoints()
+    self.specTree.frame:SetPoint("TOPLEFT", self.classTree.frame, "TOPRIGHT", GAP, 0)
+
+    T.Shown(self.classTree.frame, talents)
+    T.Shown(self.specTree.frame, talents and model.specTree ~= nil)
+    T.Shown(self.specView.frame, not talents)
+    if not talents then
+        -- pass the size: on the first show the frame's own size is not laid out yet
+        self.specView:Render(model, math.max(bodyW, MIN_W), bodyH)
+    end
+
+    self.footer:Render(model)
+    T.Shown(self.footer.frame, talents)
+end
+
+function UI.SetChip(_, chip, tree)
+    if not tree then
+        chip.value:SetText("-")
+        return
+    end
+    chip.value:SetText(string.format("%d / %d", tree.spent or 0, tree.total or 0))
+    T.SetTextColor(chip.value, (tree.total or 0) > (tree.spent or 0) and T.c.available or T.c.text)
+    chip:SetWidth(chip.label:GetStringWidth() + chip.value:GetStringWidth() + 34)
+end
+
+-- Window, tabs ----------------------------------------------------------------
+
+local VANITY_MIN_H = 760
+
+-- Both pages share the window: its width follows the talent trees; the Vanity page needs a minimum height.
+function UI:ApplySize()
+    local size = self.talentSize
+    if not size then return end
+    local h = size[2]
+    if self.tab == "vanity" then h = math.max(h, VANITY_MIN_H) end
+    self.frame:SetSize(size[1], h)
+end
+
+function UI:StartDrag()
+    self.slotsMenu:Hide() -- its secure buttons are placed by coordinates and would not follow the window
+    self.frame:StartMoving()
+end
+
+function UI:StopDrag()
+    local f = self.frame
+    f:StopMovingOrSizing()
+    local point, _, relativePoint, x, y = f:GetPoint()
+    ns.db.point = { point, relativePoint, x, y }
+end
+
+local TABS = { { "talents", "Talents" }, { "vanity", "Vanity" } }
+
+function UI:CreateTabs()
+    self.tabs = {}
+    for i, t in ipairs(TABS) do
+        local b = T.Button(self.frame, 110, 32, t[2], "secondary")
+        if i == 1 then
+            b:SetPoint("TOPLEFT", self.frame, "BOTTOMLEFT", 16, 2)
+        else
+            b:SetPoint("LEFT", self.tabs[i - 1], "RIGHT", 4, 0)
+        end
+        b.key = t[1]
+        b:SetScript("OnClick", function() UI:SetTab(t[1]) end)
+        self.tabs[i] = b
+    end
+end
+
+function UI:SetTab(tab)
+    if tab ~= "vanity" or not ns.VanityData.IsAvailable() then tab = "talents" end
+    self.tab = tab
+    if ns.db then ns.db.tab = tab end
+    for _, b in ipairs(self.tabs) do
+        b.style = (b.key == tab) and "accent" or "secondary"
+        b:Repaint()
+    end
+    if tab == "vanity" then
+        self.slotsMenu:Hide()
+        self.talentPage:Hide()
+        if not self.talentSize then self:Render() end -- the window size comes from the talent layout
+        self:ApplySize()
+        self.vanityPage:Show()
+    else
+        self.vanityPage:Hide()
+        self.talentPage:Show()
+        self:Refresh()
+    end
+end
+
+-- Actions ------------------------------------------------------------------
+
+local function CombatBlocked()
+    if InCombatLockdown() then
+        UIErrorsFrame:AddMessage("You cannot change talents in combat.", 1, 0.3, 0.3)
+        return true
+    end
+    return false
+end
+
+function UI:OnNodeClick(node, button)
+    if CombatBlocked() then return end
+    if IsModifiedClick("CHATLINK") and node.spells[1] then
+        local link = GetSpellLink(node.spells[math.max(node.plan, 1)] or node.spells[1])
+        if link and ChatEdit_InsertLink(link) then return end
+    end
+    if button == "RightButton" then
+        if Api.Remove(node.id) then PlaySound("igMainMenuOptionCheckBoxOff") end
+    else
+        if Api.Add(node.id) then PlaySound("igMainMenuOptionCheckBoxOn") end
+    end
+    self:MarkDirty()
+end
+
+function UI:Reset(which)
+    if CombatBlocked() then return end
+    local model = self.model
+    if not (model and model.ok) then return end
+    if which == "class" then
+        Api.ResetTab(model.classToken, Api.CLASS_TAB)
+    elseif which == "spec" and model.specToken then
+        Api.ResetTab(model.classToken, model.specToken)
+    else
+        Api.ResetAll()
+    end
+    self:MarkDirty()
+end
+
+function UI:Undo()
+    Api.Undo()
+    self:MarkDirty()
+end
+
+function UI:Apply()
+    if CombatBlocked() then return end
+    Api.Apply()
+    self:MarkDirty()
+end
+
+function UI:SwitchSpec(specID)
+    if CombatBlocked() then return end
+    if Api.IsPending() then
+        Api.Undo()
+    end
+    Api.SwitchSpec(specID)
+    self.view = "talents"
+    self:MarkDirty()
+end
+
+function UI:SetSearch(text)
+    self.search = text
+    self:MarkDirty()
+end
+
+function UI:Import(text)
+    if self.model and self.model.ok then
+        ns.Share.Import(text, self.model)
+    end
+end
+
+-- Copy the link; the button says "Copied!" for two seconds. Without a clipboard API, show the link strip.
+function UI:Share()
+    local url = ns.Share.BuildUrl(self.model)
+    if not url then return end
+    if ns.Share.Copy(url) then
+        local b = self.shareButton
+        b.label:SetText("Copied!")
+        b.style = "primary"
+        b.resetIn = 2
+        b:Repaint()
+        PlaySound("igMainMenuOptionCheckBoxOn")
+    else
+        if self.share:IsOpen() then
+            self.share:Close()
+        else
+            self.share:Open(url)
+        end
+        self:Refresh()
+    end
+end
+
+function UI:ShowTalents()
+    self.view = "talents"
+    self:Refresh()
+end
+
+function UI:ToggleSpecs()
+    self.slotsMenu:Hide()
+    self.view = (self.view == "specs") and "talents" or "specs"
+    self:Refresh()
+end
+
+function UI:Show(tab)
+    self:Create()
+    if tab then self.tab = tab end
+    if self.frame:IsShown() then
+        if tab then self:SetTab(tab) end
+    else
+        self.frame:Show()
+    end
+end
+
+-- Toggle one tab: open on that tab, switch to it, or close when it is already showing.
+function UI:ToggleTab(tab)
+    self:Create()
+    if self.frame:IsShown() and self.tab == tab then
+        self.frame:Hide()
+    else
+        self:Show(tab)
+    end
+end
+
+function UI:Toggle()
+    self:Create()
+    if self.frame:IsShown() then
+        self.frame:Hide()
+    else
+        self.frame:Show()
+    end
+end
+
+-- Default window ---------------------------------------------------------------
+
+local originalToggleCollections
+
+function UI:OpenClassic()
+    if self.frame and self.frame:IsShown() then
+        self.suppressUnsaved = true -- staged changes carry over to the default window
+        self.frame:Hide()
+    end
+    local toggle = originalToggleCollections or ToggleCollections
+    if Collections and Collections.GoToTab and Collections.Tabs then
+        Collections:GoToTab(Collections.Tabs.CharacterAdvancement)
+    elseif toggle then
+        toggle()
+    end
+end
+
+-- Optional: the Talents key / micro button open this window instead of the default one.
+function UI.UpdateReplaceDefault()
+    if not ToggleCollections then return end
+    originalToggleCollections = originalToggleCollections or ToggleCollections
+    if ns.db.replaceDefault then
+        ToggleCollections = function(...)
+            local blocked = (IsCustomClass and IsCustomClass() and UnitLevel("player") < 10)
+                or (C_GameMode and Enum.GameMode and C_GameMode:IsGameModeActive(Enum.GameMode.BuildDraft))
+            if blocked or (Collections and Collections:IsShown()) then
+                return originalToggleCollections(...)
+            end
+            UI:Toggle()
+        end
+    else
+        ToggleCollections = originalToggleCollections
+    end
+end
+
+ns.On("PLAYER_LOGIN", function()
+    if ns.db and ns.db.replaceDefault then
+        UI:UpdateReplaceDefault()
+    end
+end)
