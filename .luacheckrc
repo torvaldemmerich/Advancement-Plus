@@ -1,0 +1,23 @@
+std = "lua51"
+max_line_length = 140
+-- Globals this addon defines (WoW requires these names).
+globals = {
+    "BINDING_NAME_COAPLANNER_VANITY",
+    "CoAPlanner", "CoAPlannerDB", "SlashCmdList", "SLASH_COAPLANNER1", "SLASH_COAPLANNER2", "SLASH_COAPLANNER3",
+    "BINDING_HEADER_COAPLANNER", "BINDING_NAME_COAPLANNER_TOGGLE", "StaticPopupDialogs", "UISpecialFrames",
+    "ToggleCollections",
+}
+-- WoW 3.3.5 + Ascension client globals we read.
+read_globals = {
+    "C_CharacterAdvancement", "C_ClassInfo", "C_GameMode", "CharacterAdvancementUtil", "BuildCreatorUtil",
+    "SPEC_SWAP_SPELLS", "IsSpellKnown", "GetSpellDescription",
+    "UnitName", "GetRealmName", "WorldFrame", "strfind", "GetUnitSpeed", "ERR_CHANGE_SPEC_MOVING",
+    "C_VanityCollection", "wipe", "C_Hook", "BreakUpLargeNumbers", "bit", "Item", "GetItemQualityColor", "GetItemInfo",
+    "ItemData", "GetCursorPosition", "GetAuctionItemSubClasses", "TryCacheItem", "date", "GetTime",
+    "Const", "Enum", "Collections", "IsCustomClass", "Internal_CopyToClipboard", "LineMixin", "Mixin",
+    "Vector2D", "CreateVector2D", "CreateFrame", "UIParent", "GameTooltip", "DEFAULT_CHAT_FRAME", "UIErrorsFrame",
+    "UnitClass", "UnitLevel", "GetItemCount", "GetSpellInfo", "GetSpellLink", "GetCoinTextureString",
+    "InCombatLockdown", "IsModifiedClick", "ChatEdit_InsertLink", "PlaySound", "StaticPopup_Show",
+    "CANCEL", "APPLY", "DISCARD", "GO_BACK", "CA_UNABLE_TO_SAVE_PENDING_BUILD",
+    "strmatch", "strlower", "strtrim", "tinsert",
+}

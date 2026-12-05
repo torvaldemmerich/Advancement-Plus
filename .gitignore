@@ -1,0 +1,10 @@
+# Files extracted from the game client (not ours to publish); recreate with tools/extract_client.py
+extracted/
+
+# Built from a player's /adv vanitydump (includes which items that account owns); recreate with
+# tools/gen_vanity_fixture.lua. tests/test_vanity_real.lua skips itself without it.
+tests/fixture_vanity.lua
+
+__pycache__/
+*.pyc
+*.tmp
