@@ -166,8 +166,10 @@ local function SlotButton(parent, categoryID, size)
     b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
     b:SetScript("OnClick", function(btn, mouse)
         if mouse == "RightButton" then
-            -- right-click: drop this slot's staged change
-            if WData.Pending(btn.category) then WData.ClearPending(btn.category) WUI:MarkDirty() end
+            -- right-click: drop this slot's staged change and its preview
+            if WData.Pending(btn.category) then WData.ClearPending(btn.category) end
+            WUI:ClearPreview(btn.category)
+            WUI:MarkDirty()
         else
             WUI:SetCategory("items", btn.category)
         end
@@ -578,9 +580,9 @@ function WUI:RenderFooter()
         local c = self.changeChips[used]
         if not c then
             c = T.Chip(self.changeArea, "", 24)
-            c.accent, c.fg = T.c.added, T.c.added
             self.changeChips[used] = c
         end
+        c.accent, c.fg = T.c.added, T.c.added
         local info = WData.Info(p.id)
         c:SetText2(WData.CategoryName(p.category) .. ": " .. (info.setName or info.name or "look") .. "   x")
         c:SetOn(false)
@@ -596,12 +598,35 @@ function WUI:RenderFooter()
             c:Hide()
         end
     end
+    -- previews (not collected, cannot be applied): grey tags after the changes
+    for _, p in ipairs(self:PreviewList()) do
+        used = used + 1
+        local c = self.changeChips[used]
+        if not c then
+            c = T.Chip(self.changeArea, "", 24)
+            self.changeChips[used] = c
+        end
+        c.accent, c.fg = T.c.lockedFg, T.c.muted
+        c:SetText2("Preview  " .. WData.CategoryName(p.category) .. ": " .. (p.info.setName or p.info.name or "look") .. "   x")
+        c:SetOn(false)
+        local category = p.category
+        c:SetScript("OnClick", function() WUI:ClearPreview(category) WUI:MarkDirty() end)
+        c.tooltipTitle = "Preview only (not collected): click to remove"
+        if x + c:GetWidth() <= maxW then
+            c:ClearAllPoints()
+            c:SetPoint("LEFT", self.changeArea, "LEFT", x, 0)
+            c:Show()
+            x = x + c:GetWidth() + 6
+        else
+            c:Hide()
+        end
+    end
     for i = used + 1, #self.changeChips do self.changeChips[i]:Hide() end
-    T.Shown(self.noChanges, #list == 0)
+    T.Shown(self.noChanges, #list == 0 and #self:PreviewList() == 0)
     local has = #list > 0
     local ok, reason = WData.CanApply()
     T.SetButtonEnabled(self.apply, has and ok and true or false)
-    T.SetButtonEnabled(self.undo, has)
+    T.SetButtonEnabled(self.undo, has or #self:PreviewList() > 0)
     self.reason:SetText((has and not ok and reason) and (_G[reason] or reason) or "")
 end
 
@@ -716,10 +741,12 @@ function WUI:RenderCharacter()
         b.icon:SetTexture(icon or "Interface\\Icons\\INV_Misc_QuestionMark")
         b.icon:SetDesaturated(not (pending or current))
         local selected = S().section == "items" and self.category == b.category
-        local border = (pending and T.c.added) or (selected and T.c.accent) or T.c.border2
+        local previewed = self.previews and self.previews[b.category]
+        local border = (pending and T.c.added) or (previewed and T.c.lockedFg) or (selected and T.c.accent) or T.c.border2
         T.Paint(b, selected and T.c.selection or T.c.window, border, 2)
     end
-    local h = self.preview
+    local previews = self:PreviewList()
+    local h = previews[#previews] and previews[#previews].info -- the latest preview names the look
     -- same first-frame guard as the grid: no character until its frame has a real size
     if self.model:GetWidth() < 50 or self.model:GetHeight() < 50 then
         self.model:Hide()
@@ -730,7 +757,7 @@ function WUI:RenderCharacter()
     if h then
         self.mode:SetText("PREVIEW")
         T.SetTextColor(self.mode, T.c.added)
-        self.lookName:SetText(h.setName or h.name or "")
+        self.lookName:SetText(#previews > 1 and (#previews .. " looks previewed") or (h.setName or h.name or ""))
     elseif WData.HasPending() then
         self.mode:SetText("YOUR NEW LOOK")
         T.SetTextColor(self.mode, T.c.accentHi)
@@ -740,7 +767,9 @@ function WUI:RenderCharacter()
         T.SetTextColor(self.mode, T.c.muted)
         self.lookName:SetText(WData.CurrentOutfit() or "")
     end
-    WModels.ShowCharacter(self.model, h)
+    local infos = {}
+    for _, p in ipairs(previews) do infos[#infos + 1] = p.info end
+    WModels.ShowCharacter(self.model, infos)
     if self.noteText then
         self.note.text:SetText(self.noteText)
         self.note:Show()
@@ -815,7 +844,6 @@ end
 
 function WUI:SetSection(key)
     S().section = key
-    self:ClearPreview()
     self:Requery()
 end
 
@@ -824,18 +852,41 @@ function WUI:SetCategory(section, categoryID)
     s.section = section
     s.category[section] = categoryID
     wipe(s.types) -- armor and weapon types differ per slot
-    self:ClearPreview()
     self:Requery()
 end
 
--- What the character shows besides your look and the staged changes: a clicked look you cannot stage (preview).
-function WUI:ClearPreview()
-    self.preview, self.noteText = nil, nil
+-- Previews: looks you clicked but cannot pick (not collected), one per slot, so several slots can be previewed
+-- together for a full look. They stay while you switch slots and sections; Undo, Apply and right-clicking a slot
+-- clear them. self.previews = { [categoryID] = info }, self.previewOrder = categories in click order.
+function WUI:ClearPreview(category)
+    self.previews = self.previews or {}
+    self.previewOrder = self.previewOrder or {}
+    if category then
+        self.previews[category] = nil
+        for i = #self.previewOrder, 1, -1 do
+            if self.previewOrder[i] == category then table.remove(self.previewOrder, i) end
+        end
+    else
+        wipe(self.previews)
+        wipe(self.previewOrder)
+    end
+    self.noteText = next(self.previews) and self.noteText or nil
 end
 
-function WUI:ShowPreview(info, note)
-    self.preview, self.noteText = info, note
-    self:RenderCharacter()
+function WUI:ShowPreview(category, info, note)
+    self:ClearPreview(category)
+    self.previews[category] = info
+    self.previewOrder[#self.previewOrder + 1] = category
+    self.noteText = note
+end
+
+-- Previews in click order, for the character model and the Changes bar.
+function WUI:PreviewList()
+    local list = {}
+    for _, category in ipairs(self.previewOrder or {}) do
+        if self.previews[category] then list[#list + 1] = { category = category, info = self.previews[category] } end
+    end
+    return list
 end
 
 function WUI.TileTooltip(_, b)
@@ -869,20 +920,24 @@ function WUI:Pick(info, mouse)
     end
     local category = self.category
     if not category then return end
+    self.previews = self.previews or {}
+    self.previewOrder = self.previewOrder or {}
     if WData.Pending(category) == info.id then
         WData.ClearPending(category)
-        self:ClearPreview()
+    elseif self.previews[category] == info then
+        self:ClearPreview(category) -- clicking a previewed look again removes the preview
     else
         local ok, reason = WData.CanSet(category, info.id)
         if ok then
             WData.SetPending(category, info.id)
-            self:ClearPreview()
+            self:ClearPreview(category)
         else
-            -- shown on the character as a preview; the note explains why it cannot be picked
+            -- previewed on the character (kept with the other slots' previews); the note says why it can't be picked
             local text = (reason == "APPLY_APPEARANCES_NOT_COLLECTED" or not reason)
                 and "Not collected yet  ·  preview only"
                 or (_G[reason] or reason)
-            self:ShowPreview(info, text)
+            if WData.Pending(category) then WData.ClearPending(category) end
+            self:ShowPreview(category, info, text)
         end
     end
     self:MarkDirty()
@@ -894,6 +949,7 @@ function WUI:Apply()
         return
     end
     WData.Apply()
+    self:ClearPreview()
     self:MarkDirty()
 end
 

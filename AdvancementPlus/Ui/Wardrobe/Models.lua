@@ -146,26 +146,31 @@ function WModels.Show(model, info, categoryID)
     end
 end
 
--- The big character: your current look (as the game renders you), the staged changes, and a clicked preview.
-function WModels.ShowCharacter(model, hover)
+-- The big character: your current look (as the game renders you), the staged changes, then the previews (looks
+-- clicked but not collected), in click order. previews: list of WData.Info entries.
+local function TryOnLook(model, token, info)
+    if info.displayType == "APPEARANCE_DISPLAY_TYPE_ITEM" and info.displayID then
+        local itemID = info.displayID
+        WhenLoaded(model, token, itemID, function() model:TryOn(itemID) end)
+    elseif info.displayType == "APPEARANCE_DISPLAY_TYPE_ITEM_SET" and C_ItemSet and C_ItemSet.GetAppearances then
+        for _, id in pairs(C_ItemSet.GetAppearances(info.displayID) or {}) do
+            local piece = id ~= 0 and WData.Info(id)
+            if piece and piece.displayType == "APPEARANCE_DISPLAY_TYPE_ITEM" and piece.displayID then model:TryOn(piece.displayID) end
+        end
+    elseif info.outfit then
+        for _, id in pairs(WData.OutfitPieces(info.id)) do
+            local piece = type(id) == "number" and id ~= 0 and WData.Info(id)
+            if piece and piece.displayType == "APPEARANCE_DISPLAY_TYPE_ITEM" and piece.displayID then model:TryOn(piece.displayID) end
+        end
+    end
+end
+
+function WModels.ShowCharacter(model, previews)
     model.token = {}
     model:SetUnit("player")
     for _, p in ipairs(WData.PendingList()) do
         local info = WData.Info(p.id)
         if info.displayType == "APPEARANCE_DISPLAY_TYPE_ITEM" and info.displayID then model:TryOn(info.displayID) end
     end
-    if hover and hover.displayType == "APPEARANCE_DISPLAY_TYPE_ITEM" and hover.displayID then
-        local token, itemID = model.token, hover.displayID
-        WhenLoaded(model, token, itemID, function() model:TryOn(itemID) end)
-    elseif hover and hover.displayType == "APPEARANCE_DISPLAY_TYPE_ITEM_SET" and C_ItemSet and C_ItemSet.GetAppearances then
-        for _, id in pairs(C_ItemSet.GetAppearances(hover.displayID) or {}) do
-            local piece = id ~= 0 and WData.Info(id)
-            if piece and piece.displayType == "APPEARANCE_DISPLAY_TYPE_ITEM" and piece.displayID then model:TryOn(piece.displayID) end
-        end
-    elseif hover and hover.outfit then
-        for _, id in pairs(WData.OutfitPieces(hover.id)) do
-            local piece = type(id) == "number" and id ~= 0 and WData.Info(id)
-            if piece and piece.displayType == "APPEARANCE_DISPLAY_TYPE_ITEM" and piece.displayID then model:TryOn(piece.displayID) end
-        end
-    end
+    for _, info in ipairs(previews or {}) do TryOnLook(model, model.token, info) end
 end
