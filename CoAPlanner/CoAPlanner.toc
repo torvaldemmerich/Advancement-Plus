@@ -1,7 +1,7 @@
 ## Interface: 30300
 ## Title: CoA Talents
 ## Notes: A cleaner talent window for Conquest of Azeroth: trees, respec cost, spec switching and coa-core.cc links.
-## Version: 0.4.0
+## Version: 0.5.0
 ## SavedVariables: CoAPlannerDB
 
 Core.lua
@@ -12,6 +12,7 @@ State.lua
 Share.lua
 Search.lua
 Slots.lua
+Vanity\Data.lua
 Ui\Node.lua
 Ui\Tree.lua
 Ui\Footer.lua
