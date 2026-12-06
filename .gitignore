@@ -8,3 +8,6 @@ tests/fixture_vanity.lua
 __pycache__/
 *.pyc
 *.tmp
+
+# Release zips (tools/build_release.py)
+dist/

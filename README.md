@@ -1,5 +1,8 @@
 # Advancement Plus
 
+> **Beta (0.9).** Everything works in our own testing, but some parts haven't been tried by many players yet.
+> If something looks wrong, please [open an issue](https://github.com/torvaldemmerich/Advancement-Plus/issues).
+
 A better **Character Advancement** window for **Conquest of Azeroth**.
 
 Advancement Plus replaces the default talent window with a cleaner, faster one, and adds a much easier way to
@@ -65,9 +68,9 @@ Click your spec name at the top to see all specializations and switch between th
 
 ## Installing
 
-1. **Download.** On this page, click the green **Code** button, then **Download ZIP**.
-2. **Open the ZIP.** Inside the folder **Advancement-Plus-main** you'll find a folder called
-   **AdvancementPlus**. That folder is the addon; you only need that one.
+1. **Download.** Go to the [latest release](https://github.com/torvaldemmerich/Advancement-Plus/releases/latest)
+   and download the file **AdvancementPlus-x.y.z.zip** (under "Assets").
+2. **Open the ZIP.** It contains one folder called **AdvancementPlus**. That folder is the addon.
 3. **Copy it into your game.** Go to the folder where Conquest of Azeroth is installed, then into
    **Interface**, then **AddOns**, and paste the **AdvancementPlus** folder there.
 
@@ -77,8 +80,8 @@ Click your spec name at the top to see all specializations and switch between th
    ...your game folder...\Interface\AddOns\AdvancementPlus\AdvancementPlus.toc
    ```
 
-   If you see `AddOns\Advancement-Plus-main\AdvancementPlus\...` or `AddOns\AdvancementPlus\AdvancementPlus\...`,
-   the folder is one level too deep: move the inner **AdvancementPlus** folder up into **AddOns**.
+   If you see `AddOns\AdvancementPlus\AdvancementPlus\...`, the folder is one level too deep: move the inner
+   **AdvancementPlus** folder up into **AddOns**.
 4. **Start the game** (if it was running, close it completely first; reloading is not enough for a new addon).
 5. On the character screen, click **AddOns** (bottom left) and make sure **Advancement Plus** is ticked.
 6. In game, type **/adv** in chat to open the window.
