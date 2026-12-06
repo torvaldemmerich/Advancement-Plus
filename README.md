@@ -68,8 +68,8 @@ Click your spec name at the top to see all specializations and switch between th
 
 ## Installing
 
-1. **Download.** Go to the [latest release](https://github.com/torvaldemmerich/Advancement-Plus/releases/latest)
-   and download the file **AdvancementPlus-x.y.z.zip** (under "Assets").
+1. **Download.** Go to the [Releases page](https://github.com/torvaldemmerich/Advancement-Plus/releases), open the
+   newest release and download the file **AdvancementPlus-x.y.z.zip** (under "Assets").
 2. **Open the ZIP.** It contains one folder called **AdvancementPlus**. That folder is the addon.
 3. **Copy it into your game.** Go to the folder where Conquest of Azeroth is installed, then into
    **Interface**, then **AddOns**, and paste the **AdvancementPlus** folder there.
