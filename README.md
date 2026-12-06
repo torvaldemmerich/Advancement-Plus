@@ -34,8 +34,6 @@ window with three tabs: **Talents**, **Vanity** and **Wardrobe**.
   paste in Discord or a browser.
 - **Import a build.** Paste a coa-core.cc talent link and the build is set up for you to review and apply.
 
-![A talent being removed: the bottom bar shows the respec cost before you apply](images/talents-respec-cost.png)
-
 Click your spec name at the top to see all specializations and switch between them:
 
 ![The specializations view](images/specializations.png)
@@ -65,6 +63,8 @@ Click your spec name at the top to see all specializations and switch between th
 - Your filters, view and favourites are remembered.
 
 ### Wardrobe tab
+
+![The Wardrobe tab: your character with its slots, filters and a grid of looks](images/wardrobe.png)
 
 - **Your character in the middle**, large and turnable, with a button for every slot around it (the small buttons
   under your weapons are the illusions).
