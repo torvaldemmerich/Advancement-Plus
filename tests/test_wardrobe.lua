@@ -22,7 +22,8 @@ C_AppearanceCollection = {
     IsAppearanceCollected = function(id) return id % 7 == 0 end,
 }
 C_Appearance = {
-    GetAppearanceDisplayInfo = function(id) return "APPEARANCE_DISPLAY_TYPE_ITEM", id + 5, 1, "Look " .. id, 50000 + id, nil end,
+    -- no camera (nil) in the middle of the results, like illusions and cosmetics: later values must survive
+    GetAppearanceDisplayInfo = function(id) return "APPEARANCE_DISPLAY_TYPE_ITEM", id + 5, nil, "Look " .. id, 50000 + id, nil end,
     CanSetAppearance = function() return true end,
     IsEtherealBazaarAppearance = function(id) return id % 3 == 0 end,
     GetAppearanceWebURL = function() return nil end,
@@ -64,6 +65,10 @@ check("pages of ids on demand", #W.Page(1) == 18 and #W.Page(3) == 4 and #W.Page
 local info = W.Info(1002)
 check("appearance info", info.name == "Look 1002" and info.bazaar == true and info.displayID == 1007)
 check("outfit names are infos too", W.Info("Test").outfit == true)
+check("outfit infos are cached (no re-dressing on refresh)", W.Info("Test") == W.Info("Test"))
+check("values after a nil result survive", info.entry == 51002 and info.camera == nil, tostring(info.entry))
+W.Query(1, "", {}, {})
+check("result count uses the real last page", W.ResultCount() == 40, W.ResultCount())
 W.SetPending(1, 1005)
 W.SetPending(13, 13002)
 local list = W.PendingList()

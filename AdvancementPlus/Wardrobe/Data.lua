@@ -22,13 +22,16 @@ function WData.IsAvailable()
     return C_AppearanceCollection ~= nil and C_Appearance ~= nil and C_AppearanceCollection.GetAppearanceTypes ~= nil
 end
 
--- Calls fn safely; returns the results, or nil and the error as a string.
+-- Calls fn safely; returns all of its results, or nil and the error as a string. The results are counted with
+-- select("#") because some can be nil in the middle (e.g. GetAppearanceDisplayInfo without a camera or name), and a
+-- table with nil holes has no defined length: unpack() could then drop the values after the gap.
+local function Pass(ok, ...)
+    if not ok then return nil, tostring((...)) end
+    return ...
+end
 local function Try(fn, ...)
     if type(fn) ~= "function" then return nil, "missing" end
-    local results = { pcall(fn, ...) }
-    if not results[1] then return nil, tostring(results[2]) end
-    table.remove(results, 1)
-    return unpack(results)
+    return Pass(pcall(fn, ...))
 end
 
 local function Copy(v, depth)
@@ -218,10 +221,24 @@ end
 
 function WData.PageCount() return query.pages end
 
--- Facts about one appearance (cached per id; collected state is read live).
-local infoCache = {}
+-- Number of results of the last query (the last page may hold fewer than 18).
+function WData.ResultCount()
+    if query.pages == 0 then return 0 end
+    return (query.pages - 1) * WData.PAGE + #WData.Page(query.pages)
+end
+
+-- Facts about one appearance (cached per id; collected state is read live). Outfits are listed by name; they are
+-- cached too, so the grid sees the same entry on every refresh and does not re-dress the outfit models each time.
+local infoCache, outfitCache = {}, {}
 function WData.Info(id)
-    if type(id) ~= "number" then return { id = id, outfit = true, name = tostring(id) } end
+    if type(id) ~= "number" then
+        local outfit = outfitCache[id]
+        if not outfit then
+            outfit = { id = id, outfit = true, name = tostring(id) }
+            outfitCache[id] = outfit
+        end
+        return outfit
+    end
     local info = infoCache[id]
     if not info then
         local dType, displayID, camera, name, entry, visual = Try(A().GetAppearanceDisplayInfo, id)
@@ -278,19 +295,6 @@ function WData.CanSee() return Try(A().CanSeeAppearances) end
 function WData.SetCanSee(items, spells) return Try(A().SetCanSeeAppearances, items, spells) end
 
 -- Outfits ------------------------------------------------------------------------------------------------------
-
-function WData.Outfits()
-    local cat = WData.Categories("APPEARANCE_TYPE_OUTFIT")[1]
-    if not cat then return {} end
-    WData.Query(cat.id, "", {}, {})
-    local names = {}
-    for page = 1, WData.PageCount() do
-        for _, name in ipairs(WData.Page(page)) do
-            if type(name) == "string" and name ~= "New Outfit" then names[#names + 1] = name end
-        end
-    end
-    return names
-end
 
 function WData.CurrentOutfit() return Try(C_AppearanceOutfit and C_AppearanceOutfit.GetCurrentOutfitName) end
 function WData.OutfitPieces(name) return Try(C_AppearanceOutfit and C_AppearanceOutfit.GetOutfitInfo, name) or {} end
