@@ -135,9 +135,15 @@ function VUI:CreateHeader()
     local label = T.Text(tokens, 12, T.c.muted, T.font.body)
     label:SetPoint("LEFT", icon, "RIGHT", 8, 0)
     label:SetText("Bazaar Tokens")
+    self.tokensLabel = label
     self.tokens = T.Text(tokens, 14, T.c.text, T.font.bold)
     self.tokens:SetPoint("LEFT", label, "RIGHT", 8, 0)
     self.tokensPanel = tokens
+end
+
+-- Panel width from its contents: 10 icon 18 | 8 label 8 | number | 14 (the right padding matches the left).
+function VUI:FitTokens()
+    self.tokensPanel:SetWidth(10 + 18 + 8 + self.tokensLabel:GetStringWidth() + 8 + self.tokens:GetStringWidth() + 14)
 end
 
 function VUI:CreateSidebar()
@@ -499,7 +505,7 @@ function VUI:Refresh()
     self.collected:SetText(string.format("|cfff3f4f5%s|r of %s collected", Number(all.owned), Number(all.total)))
     self.progress:SetWidth(math.max(1, 220 * (all.total > 0 and all.owned / all.total or 0)))
     self.tokens:SetText(Number((VData.Tokens())))
-    self.tokensPanel:SetWidth(self.tokens:GetStringWidth() + 140)
+    self:FitTokens()
 
     -- sidebar
     for _, b in ipairs(self.catButtons) do
@@ -543,6 +549,7 @@ function VUI:RenderLoading(f)
     self.collected:SetText(text)
     self.progress:SetWidth(math.max(1, 220 * (total > 0 and done / total or 0)))
     self.tokens:SetText(Number((VData.Tokens())))
+    self:FitTokens()
     for _, b in ipairs(self.catButtons) do
         b.count:SetText("")
         self:PaintCategory(b)
