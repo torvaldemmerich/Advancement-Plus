@@ -6,8 +6,8 @@
 A better **Character Advancement** window for **Conquest of Azeroth**.
 
 Advancement Plus replaces the default talent window with a cleaner, faster one, and adds a much easier way to
-browse, buy and deliver your **Vanity** items. Everything sits in one window with two tabs: **Talents** and
-**Vanity**. (Wardrobe is planned.)
+browse, buy and deliver your **Vanity** items and to change your look in the **Wardrobe**. Everything sits in one
+window with three tabs: **Talents**, **Vanity** and **Wardrobe**.
 
 ![The Talents tab: class tree and spec tree side by side](images/talents.png)
 
@@ -64,6 +64,20 @@ Click your spec name at the top to see all specializations and switch between th
 - **Favourites**: right-click an item to star it.
 - Your filters, view and favourites are remembered.
 
+### Wardrobe tab
+
+- **Your character in the middle**, large and turnable, with a button for every slot around it (the small buttons
+  under your weapons are the illusions).
+- **A grid of small models**, each wearing one look, that scrolls instead of flipping through 150 pages.
+- **Click a look** to see it on your character. If you have collected it, it's picked straight away and listed
+  in the **Changes** bar at the bottom. Looks you haven't collected are dimmed: click them to preview them.
+- **Nothing changes until Apply.** **Undo** drops your picks; right-click a slot to undo just that slot.
+- **Filters you can see**: Collected / Not collected, quality, and armor type (weapon types on weapon slots),
+  plus sort and search, and **Clear all** to start over.
+- **Incarnations, Cosmetics and Sets** have their own sections. Sets show how many pieces you have.
+- **Outfits**: save your look as an outfit, put one on with a click, right-click to delete.
+- **Show transmog** and **Show spell visuals** switches at the top.
+
 ---
 
 ## Installing
@@ -101,6 +115,7 @@ Type these in the chat box.
 |---|---|
 | `/adv` | Open or close the window |
 | `/adv vanity` | Open the window on the Vanity tab |
+| `/adv wardrobe` | Open the window on the Wardrobe tab |
 | `/adv replace on` | Your Talents key (N) opens Advancement Plus instead of the default window. `/adv replace off` switches back. |
 | `/adv classic` | Open the default Character Advancement window |
 | `/adv scale 0.9` | Make the window bigger or smaller (from 0.5 to 1.5) |
@@ -109,7 +124,8 @@ Type these in the chat box.
 `/advplus` and `/coat` work as well as `/adv`.
 
 For troubleshooting only (you won't need these normally): `/adv debug` prints what the addon reads from the
-game, and `/adv vanitydump` saves the Vanity data for a bug report (`/adv vanitydump clear` removes it again).
+game, and `/adv vanitydump` / `/adv wardrobedump` save the Vanity or Wardrobe data for a bug report (add
+`clear` to remove it again, e.g. `/adv wardrobedump clear`).
 
 **Key bindings:** press Esc → **Key Bindings**, scroll to **Advancement Plus**, and set keys to open the window
 or the Vanity tab directly.
@@ -127,6 +143,7 @@ or the Vanity tab directly.
   (it starts loading quietly shortly after you log in). The first time ever, item details for armor take
   about a minute to arrive; after that the game remembers them.
 - **Switching specialization slots** casts the slot's spell, so stand still. It doesn't work in combat.
+- **In the Wardrobe** you can only apply looks you have collected; the others can be previewed.
 - **Not affiliated** with the Conquest of Azeroth team.
 
 ## Credits
