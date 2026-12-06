@@ -149,3 +149,149 @@ function WData.Dump()
     ns.db.wardrobeDump = d
     return d
 end
+
+-- Runtime -------------------------------------------------------------------------------------------------------
+-- Unlike Vanity, the Wardrobe uses the client's own query engine: it filters, sorts and searches server-side data
+-- and returns pages of 18 appearance ids (34,000+ appearances; loading them all into the addon is not needed).
+-- Filter tables are { KEY = true } (the dump showed the list form behaves the same); sorting is { SORT_KEY = true }.
+
+WData.PAGE = 18
+
+-- Sections of the tab and the client appearance types behind them (Mounts / Companions / Toys stay in Vanity).
+WData.SECTIONS = {
+    { key = "items", label = "Items", type = "APPEARANCE_TYPE_ITEM" },
+    { key = "incarnations", label = "Incarnations", type = "APPEARANCE_TYPE_INCARNATION" },
+    { key = "cosmetics", label = "Cosmetics", type = "APPEARANCE_TYPE_COSMETIC" },
+    { key = "sets", label = "Sets", type = "APPEARANCE_TYPE_ITEM_SET" },
+    { key = "outfits", label = "Outfits", type = "APPEARANCE_TYPE_OUTFIT" },
+}
+
+-- Category ids of a type, with name / icon; item categories also carry their inventory slot and illusion category.
+local categoryCache = {}
+function WData.Categories(appearanceType)
+    if categoryCache[appearanceType] then return categoryCache[appearanceType] end
+    local list = {}
+    for _, id in ipairs(Try(C().GetCategoriesForType, appearanceType) or {}) do
+        local name, icon = Try(C().GetCategoryInfo, id)
+        local cat = { id = id, name = name or ("#" .. id), icon = icon }
+        if AppearanceUtil then
+            cat.slot = Try(AppearanceUtil.GetCategorySlotID, id)
+            cat.illusion = Try(AppearanceUtil.GetCategoryIllusionCategoryID, id)
+            cat.illusionSlot = Try(AppearanceUtil.GetIllusionCategorySlotID, id)
+        end
+        list[#list + 1] = cat
+    end
+    categoryCache[appearanceType] = list
+    return list
+end
+
+function WData.CategoryName(id)
+    return (Try(C().GetCategoryInfo, id)) or ("#" .. tostring(id))
+end
+
+-- Item category kinds, as the game's window decides them (ids 1-11 armor, 12 ranged, 13 main hand, 14 off hand).
+function WData.CategoryKind(id)
+    if id == 13 then return "main" elseif id == 14 then return "off" elseif id == 12 then return "ranged"
+    elseif id and id >= 1 and id <= 11 then return "armor" end
+    return nil
+end
+
+-- One query: sets the client's current query and returns collected, total and the number of pages.
+local query = { pages = 0, cache = {} }
+function WData.Query(categoryID, search, filter, sorting)
+    Try(C().ApplyCategoryFilter, categoryID, search or "", filter or {}, sorting or {})
+    local collected, total = Try(C().GetCollectedCount, categoryID)
+    query.category, query.pages, query.cache = categoryID, Try(C().GetCategoryMaxPages) or 0, {}
+    return collected or 0, total or 0, query.pages
+end
+
+-- The ids of one result page of the last query (cached until the next query).
+function WData.Page(page)
+    if page < 1 or page > query.pages then return {} end
+    local ids = query.cache[page]
+    if not ids then
+        ids = Try(C().GetCategoryAppearances, page) or {}
+        query.cache[page] = ids
+    end
+    return ids
+end
+
+function WData.PageCount() return query.pages end
+
+-- Facts about one appearance (cached per id; collected state is read live).
+local infoCache = {}
+function WData.Info(id)
+    if type(id) ~= "number" then return { id = id, outfit = true, name = tostring(id) } end
+    local info = infoCache[id]
+    if not info then
+        local dType, displayID, camera, name, entry, visual = Try(A().GetAppearanceDisplayInfo, id)
+        info = { id = id, displayType = dType, displayID = displayID, camera = camera, name = name, entry = entry,
+            visual = visual, bazaar = Try(A().IsEtherealBazaarAppearance, id) and true or false,
+            web = Try(A().GetAppearanceWebURL, id), set = Try(A().GetAppearanceItemSet, id) }
+        if dType == "APPEARANCE_DISPLAY_TYPE_ITEM_SET" and C_ItemSet then
+            info.setCollected, info.setPieces = Try(C_ItemSet.GetItemSetNumCollected, displayID)
+            info.setName = Try(C_ItemSet.GetItemSetName, displayID)
+        end
+        infoCache[id] = info
+    end
+    info.collected = Try(C().IsAppearanceCollected, id) and true or false
+    return info
+end
+
+-- Item quality (from the item, when the client has it cached).
+function WData.Quality(info)
+    if not (info.entry or info.displayID) or info.displayType ~= "APPEARANCE_DISPLAY_TYPE_ITEM" then return nil end
+    local _, _, quality = GetItemInfo(info.displayID or info.entry)
+    return quality
+end
+
+-- Transmog -----------------------------------------------------------------------------------------------------
+
+function WData.Current(categoryID) return (Try(A().GetAppearanceForCategory, categoryID)) end
+function WData.Pending(categoryID) return (Try(A().GetPendingAppearance, categoryID)) end
+function WData.CanSet(categoryID, id) return Try(A().CanSetAppearance, categoryID, id) end
+function WData.HasPending() return Try(A().HasPendingAppearances) and true or false end
+function WData.CanApply() return Try(A().CanApplyPendingAppearances) end
+
+function WData.SetPending(categoryID, id) return Try(A().SetPendingAppearance, categoryID, id) end
+function WData.ClearPending(categoryID) return Try(A().ClearPendingAppearance, categoryID) end
+function WData.Apply() return Try(A().ApplyPendingAppearances, false) end
+
+-- Every category with a staged change: { { category, id } } (item categories and their illusions).
+function WData.PendingList()
+    local list = {}
+    for _, t in ipairs({ "APPEARANCE_TYPE_ITEM", "APPEARANCE_TYPE_ILLUSION", "APPEARANCE_TYPE_INCARNATION",
+        "APPEARANCE_TYPE_COSMETIC", "APPEARANCE_TYPE_ITEM_SET" }) do
+        for _, cat in ipairs(WData.Categories(t)) do
+            local id = WData.Pending(cat.id)
+            if id then list[#list + 1] = { category = cat.id, id = id } end
+        end
+    end
+    return list
+end
+
+function WData.ClearAllPending()
+    for _, p in ipairs(WData.PendingList()) do WData.ClearPending(p.category) end
+end
+
+function WData.CanSee() return Try(A().CanSeeAppearances) end
+function WData.SetCanSee(items, spells) return Try(A().SetCanSeeAppearances, items, spells) end
+
+-- Outfits ------------------------------------------------------------------------------------------------------
+
+function WData.Outfits()
+    local cat = WData.Categories("APPEARANCE_TYPE_OUTFIT")[1]
+    if not cat then return {} end
+    WData.Query(cat.id, "", {}, {})
+    local names = {}
+    for page = 1, WData.PageCount() do
+        for _, name in ipairs(WData.Page(page)) do
+            if type(name) == "string" and name ~= "New Outfit" then names[#names + 1] = name end
+        end
+    end
+    return names
+end
+
+function WData.CurrentOutfit() return Try(C_AppearanceOutfit and C_AppearanceOutfit.GetCurrentOutfitName) end
+function WData.OutfitPieces(name) return Try(C_AppearanceOutfit and C_AppearanceOutfit.GetOutfitInfo, name) or {} end
+function WData.WearOutfit(name) return Try(C_AppearanceOutfit and C_AppearanceOutfit.SetPendingOutfit, name) end

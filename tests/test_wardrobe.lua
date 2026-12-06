@@ -31,7 +31,9 @@ C_Appearance = {
     HasPendingAppearances = function() return false end,
     CanApplyPendingAppearances = function() return false, "NO_PENDING" end,
     GetAppearanceForCategory = function(id) return id * 1000 + 1 end,
-    GetPendingAppearance = function() return nil end,
+    GetPendingAppearance = function(cat) return PENDING and PENDING[cat] end,
+    SetPendingAppearance = function(cat, id) PENDING = PENDING or {} PENDING[cat] = id end,
+    ClearPendingAppearance = function(cat) if PENDING then PENDING[cat] = nil end end,
 }
 C_AppearanceOutfit = { GetCurrentOutfitName = function() return nil end, GetOutfitInfo = function(name) return { 1001, 13002 } end }
 AppearanceUtil = { GetCategorySlotID = function(id) return id end, GetCategoryIllusionCategoryID = function(id) return id == 13 and 15 or nil end }
@@ -52,5 +54,22 @@ check("current look and illusion category recorded", d.categories[2].current == 
 check("outfits listed by name with their pieces", d.categories[3].items[1].id == "Outfit 1" and d.categories[3].items[1].outfit[1] == 1001)
 check("filter tests recorded", d.tests.none and d.tests.FILTER_COLLECTED_map and d.tests.SORT_ID_DESC_list)
 check("stored in saved variables", ns.db.wardrobeDump == d)
+-- runtime layer
+local W = ns.WardrobeData
+check("item categories with slot and illusion", #W.Categories("APPEARANCE_TYPE_ITEM") == 2 and W.Categories("APPEARANCE_TYPE_ITEM")[2].illusion == 15)
+check("category kinds", W.CategoryKind(13) == "main" and W.CategoryKind(3) == "armor" and W.CategoryKind(30) == nil)
+local collected, total, pages = W.Query(1, "", { FILTER_COLLECTED = true }, { SORT_ID_ASC = true })
+check("query returns counts and pages", collected == 3 and total == 40 and pages == 3, pages)
+check("pages of ids on demand", #W.Page(1) == 18 and #W.Page(3) == 4 and #W.Page(4) == 0)
+local info = W.Info(1002)
+check("appearance info", info.name == "Look 1002" and info.bazaar == true and info.displayID == 1007)
+check("outfit names are infos too", W.Info("Test").outfit == true)
+W.SetPending(1, 1005)
+W.SetPending(13, 13002)
+local list = W.PendingList()
+check("pending list across categories", #list == 2, #list)
+W.ClearAllPending()
+check("undo clears every staged change", #W.PendingList() == 0)
+
 print(failures == 0 and "ALL PASSED" or (failures .. " FAILED"))
 os.exit(failures == 0 and 0 or 1)
