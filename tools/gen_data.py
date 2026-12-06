@@ -1,7 +1,7 @@
-"""Generate CoAPlanner/Data/*.lua from the extracted client DBCs.
+"""Generate AdvancementPlus/Data/*.lua from the extracted client DBCs.
 
 Usage (after tools/extract_client.py):
-  python -I tools/gen_data.py --dbc extracted/files/DBFilesClient --out CoAPlanner/Data
+  python -I tools/gen_data.py --dbc extracted/files/DBFilesClient --out AdvancementPlus/Data
 
 Writes:
   TabIds.lua  ns.TabIds[lower(tab token)] = CharacterAdvancementTabTypes.ID

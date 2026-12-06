@@ -1,8 +1,8 @@
 ## Interface: 30300
-## Title: CoA Talents
-## Notes: A cleaner talent window for Conquest of Azeroth: trees, respec cost, spec switching and coa-core.cc links.
-## Version: 0.5.0
-## SavedVariables: CoAPlannerDB
+## Title: Advancement Plus
+## Notes: A better Character Advancement window for Conquest of Azeroth: talents, specializations and the Vanity collection.
+## Version: 0.6.0
+## SavedVariables: AdvancementPlusDB
 
 Core.lua
 Data\TabIds.lua

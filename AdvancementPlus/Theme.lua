@@ -59,7 +59,7 @@ T.c.blue = T.c.added
 T.c.orange = T.c.gate
 
 -- Cinzel for titles, Inter for everything else (both SIL OFL, licenses in Fonts\).
-local FONT_DIR = "Interface\\AddOns\\CoAPlanner\\Fonts\\"
+local FONT_DIR = "Interface\\AddOns\\AdvancementPlus\\Fonts\\"
 T.font = {
     head = FONT_DIR .. "Cinzel-Bold.ttf",
     body = FONT_DIR .. "Inter-Regular.ttf",

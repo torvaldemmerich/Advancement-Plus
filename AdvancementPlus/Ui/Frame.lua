@@ -42,7 +42,7 @@ end
 
 function UI:Create()
     if self.frame then return end
-    local f = CreateFrame("Frame", "CoAPlannerFrame", UIParent)
+    local f = CreateFrame("Frame", "AdvancementPlusFrame", UIParent)
     T.Paint(f, T.c.window, T.c.border2, "round")
     f:SetSize(1140, 760)
     f:SetFrameStrata("HIGH")
@@ -51,7 +51,7 @@ function UI:Create()
     f:SetMovable(true)
     f:EnableMouse(true)
     f:Hide()
-    tinsert(UISpecialFrames, "CoAPlannerFrame") -- ESC closes it
+    tinsert(UISpecialFrames, "AdvancementPlusFrame") -- ESC closes it
     self.frame = f
 
     -- One window, two pages (Talents, Vanity) switched by the tabs under the window, like the game's window.

@@ -1,4 +1,4 @@
--- Offline tests for CoAPlanner/Vanity/Data.lua with a fake C_VanityCollection.
+-- Offline tests for AdvancementPlus/Vanity/Data.lua with a fake C_VanityCollection.
 -- Run from the workspace root: lua5.1 tests/test_vanity.lua
 package.path = package.path
 local bitlib = {}
@@ -127,7 +127,7 @@ strtrim = function(s) return (s:gsub("^%s+", ""):gsub("%s+$", "")) end
 function wipe(t) for k in pairs(t) do t[k] = nil end return t end
 
 local ns = { db = {} }
-assert(loadfile("CoAPlanner/Vanity/Data.lua"))("CoAPlanner", ns)
+assert(loadfile("AdvancementPlus/Vanity/Data.lua"))("AdvancementPlus", ns)
 local V = ns.VanityData
 
 local failures = 0

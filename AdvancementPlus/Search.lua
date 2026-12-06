@@ -19,7 +19,7 @@ local function TooltipText(spellID)
     end
     if #parts == 0 then
         if not tip then
-            tip = CreateFrame("GameTooltip", "CoAPlannerScanTip", nil, "GameTooltipTemplate")
+            tip = CreateFrame("GameTooltip", "AdvancementPlusScanTip", nil, "GameTooltipTemplate")
         end
         tip:SetOwner(WorldFrame, "ANCHOR_NONE")
         tip:ClearLines()
@@ -29,7 +29,7 @@ local function TooltipText(spellID)
             tip:SetHyperlink("spell:" .. spellID)
         end
         for i = 2, tip:NumLines() do
-            local line = _G["CoAPlannerScanTipTextLeft" .. i]
+            local line = _G["AdvancementPlusScanTipTextLeft" .. i]
             local t = line and line:GetText()
             if t then parts[#parts + 1] = t end
         end

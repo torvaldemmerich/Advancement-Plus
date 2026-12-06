@@ -1,12 +1,12 @@
 -- Core: addon table, event dispatch, saved variables, slash command.
 local ADDON, ns = ...
-CoAPlanner = ns
+AdvancementPlus = ns
 ns.name = ADDON
-ns.version = "0.5.0"
+ns.version = "0.6.0"
 
-BINDING_HEADER_COAPLANNER = "CoA Talents"
-BINDING_NAME_COAPLANNER_TOGGLE = "Toggle CoA Talents"
-BINDING_NAME_COAPLANNER_VANITY = "CoA Talents: Vanity tab"
+BINDING_HEADER_COAPLANNER = "Advancement Plus"
+BINDING_NAME_COAPLANNER_TOGGLE = "Toggle Advancement Plus"
+BINDING_NAME_COAPLANNER_VANITY = "Advancement Plus: Vanity tab"
 
 local DEFAULTS = {
     scale = 0.9,
@@ -59,32 +59,34 @@ end
 eventFrame:SetScript("OnEvent", function(_, event, ...) Dispatch(event, ...) end)
 
 function ns.Print(msg)
-    DEFAULT_CHAT_FRAME:AddMessage("|cffe2b84fCoA Talents:|r " .. tostring(msg))
+    DEFAULT_CHAT_FRAME:AddMessage("|cffe2b84fAdvancement Plus:|r " .. tostring(msg))
 end
 
 ns.On("ADDON_LOADED", function(_, name)
     if name ~= ADDON then return end
-    CoAPlannerDB = CoAPlannerDB or {}
+    AdvancementPlusDB = AdvancementPlusDB or {}
     for key, value in pairs(DEFAULTS) do
-        if CoAPlannerDB[key] == nil then
-            CoAPlannerDB[key] = value
+        if AdvancementPlusDB[key] == nil then
+            AdvancementPlusDB[key] = value
         end
     end
-    ns.db = CoAPlannerDB
+    ns.db = AdvancementPlusDB
 end)
 
 local function ShowHelp()
-    ns.Print("/coat - open or close the window")
-    ns.Print("/coat scale <0.5-1.5> - window scale (now " .. tostring(ns.db and ns.db.scale) .. ")")
-    ns.Print("/coat replace on|off - open this window with the Talents key instead of the default one")
-    ns.Print("/coat vanity - open the Vanity collection")
-    ns.Print("/coat vanitydump - save the raw Vanity data for troubleshooting (/coat vanitydump clear removes it)")
-    ns.Print("/coat classic - open the default Character Advancement window")
-    ns.Print("/coat debug - print what the addon reads from the game")
+    ns.Print("/adv - open or close the window")
+    ns.Print("/adv scale <0.5-1.5> - window scale (now " .. tostring(ns.db and ns.db.scale) .. ")")
+    ns.Print("/adv replace on|off - open this window with the Talents key instead of the default one")
+    ns.Print("/adv vanity - open the Vanity collection")
+    ns.Print("/adv vanitydump - save the raw Vanity data for troubleshooting (/adv vanitydump clear removes it)")
+    ns.Print("/adv classic - open the default Character Advancement window")
+    ns.Print("/adv debug - print what the addon reads from the game")
 end
 
-SLASH_COAPLANNER1 = "/coat"
-SLASH_COAPLANNER2 = "/coaplanner"
+-- /adv and /advplus; /coat (the addon's first name) keeps working
+SLASH_COAPLANNER1 = "/adv"
+SLASH_COAPLANNER2 = "/advplus"
+SLASH_COAPLANNER3 = "/coat"
 SlashCmdList.COAPLANNER = function(msg)
     local command, arg = strmatch(strlower(msg or ""), "^%s*(%S*)%s*(.-)%s*$")
     if command == "" then

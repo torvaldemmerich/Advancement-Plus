@@ -75,9 +75,9 @@ function GetRealmName() return "Rexxar" end
 local speed = 0
 function GetUnitSpeed() return speed end
 
-for _, file in ipairs({ "CoAPlanner/Data/TabIds.lua", "CoAPlanner/Api.lua", "CoAPlanner/State.lua", "CoAPlanner/Share.lua",
-    "CoAPlanner/Search.lua", "CoAPlanner/Slots.lua" }) do
-    assert(loadfile(file))("CoAPlanner", ns)
+for _, file in ipairs({ "AdvancementPlus/Data/TabIds.lua", "AdvancementPlus/Api.lua", "AdvancementPlus/State.lua", "AdvancementPlus/Share.lua",
+    "AdvancementPlus/Search.lua", "AdvancementPlus/Slots.lua" }) do
+    assert(loadfile(file))("AdvancementPlus", ns)
 end
 
 -- Tests --------------------------------------------------------------------

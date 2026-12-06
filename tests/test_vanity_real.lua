@@ -3,7 +3,7 @@
 -- The fixture is built from a player's dump and is not in the repository (see .gitignore).
 local fixtureFile = io.open("tests/fixture_vanity.lua", "r")
 if not fixtureFile then
-    print("SKIPPED: tests/fixture_vanity.lua is missing (/coat vanitydump, then tools/gen_vanity_fixture.lua)")
+    print("SKIPPED: tests/fixture_vanity.lua is missing (/adv vanitydump, then tools/gen_vanity_fixture.lua)")
     os.exit(0)
 end
 fixtureFile:close()
@@ -106,7 +106,7 @@ strtrim = function(s) return (s:gsub("^%s+", ""):gsub("%s+$", "")) end
 function wipe(t) for k in pairs(t) do t[k] = nil end return t end
 
 local ns = { db = {} }
-assert(loadfile("CoAPlanner/Vanity/Data.lua"))("CoAPlanner", ns)
+assert(loadfile("AdvancementPlus/Vanity/Data.lua"))("AdvancementPlus", ns)
 local V = ns.VanityData
 
 local failures = 0
@@ -232,7 +232,7 @@ check("one filter pass stays under 50 ms (plain Lua 5.1)", ms < 50, ms)
 
 -- Sliced loading (what the window uses): many small steps, same result as loading at once
 local ns2 = { db = {} }
-assert(loadfile("CoAPlanner/Vanity/Data.lua"))("CoAPlanner", ns2)
+assert(loadfile("AdvancementPlus/Vanity/Data.lua"))("AdvancementPlus", ns2)
 local V2 = ns2.VanityData
 V2.StartLoad()
 local steps = 0
@@ -263,7 +263,7 @@ check("...and recomputed after item data changes", V.SubCounts("Weapons", V.GROU
 -- An error inside the background loader stops it once (no error every frame) and keeps what was loaded
 local ns3, printed = { db = {} }, {}
 ns3.Print = function(m) printed[#printed + 1] = m end
-assert(loadfile("CoAPlanner/Vanity/Data.lua"))("CoAPlanner", ns3)
+assert(loadfile("AdvancementPlus/Vanity/Data.lua"))("AdvancementPlus", ns3)
 local V3 = ns3.VanityData
 local realQuery = C_VanityCollection.QueryItems
 C_VanityCollection.QueryItems = function(search, cats, flags, sort, offset, count)

@@ -3,7 +3,7 @@ max_line_length = 140
 -- Globals this addon defines (WoW requires these names).
 globals = {
     "BINDING_NAME_COAPLANNER_VANITY",
-    "CoAPlanner", "CoAPlannerDB", "SlashCmdList", "SLASH_COAPLANNER1", "SLASH_COAPLANNER2", "SLASH_COAPLANNER3",
+    "AdvancementPlus", "AdvancementPlusDB", "SlashCmdList", "SLASH_COAPLANNER1", "SLASH_COAPLANNER2", "SLASH_COAPLANNER3",
     "BINDING_HEADER_COAPLANNER", "BINDING_NAME_COAPLANNER_TOGGLE", "StaticPopupDialogs", "UISpecialFrames",
     "ToggleCollections",
 }

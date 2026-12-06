@@ -223,7 +223,7 @@ local tipQueue, scanTip = {}, nil
 
 local function ReadTooltip(item)
     if not scanTip then
-        scanTip = CreateFrame("GameTooltip", "CoAPlannerVanityScanTip", nil, "GameTooltipTemplate")
+        scanTip = CreateFrame("GameTooltip", "AdvancementPlusVanityScanTip", nil, "GameTooltipTemplate")
     end
     scanTip:SetOwner(WorldFrame, "ANCHOR_NONE")
     scanTip:ClearLines()
@@ -231,7 +231,7 @@ local function ReadTooltip(item)
     local lines = {}
     for i = 2, scanTip:NumLines() do -- line 1 is the name
         for _, side in ipairs({ "Left", "Right" }) do
-            local region = _G["CoAPlannerVanityScanTipText" .. side .. i]
+            local region = _G["AdvancementPlusVanityScanTipText" .. side .. i]
             local text = region and region:GetText()
             if text and text ~= "" then lines[#lines + 1] = text end
         end
@@ -750,8 +750,8 @@ function VData.Buy(item, onSent)
 end
 
 -- Diagnostics -----------------------------------------------------------------------
--- /coat vanitydump writes the raw collection data into the saved variables (CoAPlannerDB.vanityDump), so the
--- real data can be read from WTF\Account\<account>\SavedVariables\CoAPlanner.lua after a /reload.
+-- /adv vanitydump writes the raw collection data into the saved variables (AdvancementPlusDB.vanityDump), so the
+-- real data can be read from WTF\Account\<account>\SavedVariables\AdvancementPlus.lua after a /reload.
 
 local function CopyValue(v, depth)
     if type(v) ~= "table" then
