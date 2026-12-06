@@ -531,12 +531,12 @@ function WUI:CreateFooter()
     local footer = T.Panel(self.frame, T.c.surface, T.c.border, 1)
     footer:SetPoint("BOTTOMLEFT", 4, 4)
     footer:SetPoint("BOTTOMRIGHT", -4, 4)
-    footer:SetHeight(64)
+    footer:SetHeight(108) -- room for 3 rows of change tags
     self.footer = footer
     self.left:SetPoint("BOTTOMLEFT", footer, "TOPLEFT", 8, GAP)
 
     local label = T.Text(footer, 12, T.c.muted, T.font.head)
-    label:SetPoint("LEFT", 20, 0)
+    label:SetPoint("TOPLEFT", 20, -16)
     label:SetText("CHANGES")
 
     self.apply = T.Button(footer, 96, 40, "Apply", "primary")
@@ -558,75 +558,97 @@ function WUI:CreateFooter()
     self.saveOutfit.tooltipText = "Save your look (with the staged changes) as a named outfit."
 
     self.reason = T.Text(footer, 11, T.c.removed, T.font.body)
-    self.reason:SetPoint("RIGHT", self.saveOutfit, "LEFT", -16, 0)
+    self.reason:SetPoint("BOTTOMRIGHT", self.footer, "BOTTOMRIGHT", -20, 8)
     self.reason:SetJustifyH("RIGHT")
 
+    -- change tags wrap over up to 3 rows (CHANGE_ROWS); what does not fit goes into a "+N more" tag
     self.changeArea = CreateFrame("Frame", nil, footer)
-    self.changeArea:SetPoint("LEFT", label, "RIGHT", 16, 0)
-    self.changeArea:SetPoint("RIGHT", self.reason, "LEFT", -16, 0)
-    self.changeArea:SetHeight(26)
+    self.changeArea:SetPoint("TOPLEFT", footer, "TOPLEFT", 110, -10)
+    self.changeArea:SetPoint("BOTTOMRIGHT", self.saveOutfit, "BOTTOMLEFT", -16, -24)
     self.noChanges = T.Text(self.changeArea, 13, T.c.muted, T.font.body)
-    self.noChanges:SetPoint("LEFT")
+    self.noChanges:SetPoint("TOPLEFT", 0, -6)
     self.noChanges:SetText("Click a look to show it on your character and pick it  ·  nothing changes until Apply")
     self.changeChips = {}
 end
 
+local CHANGE_ROWS, CHANGE_ROW_H = 3, 28
+
+function WUI:ChangeChip(i)
+    local c = self.changeChips[i]
+    if not c then
+        c = T.Chip(self.changeArea, "", 24)
+        self.changeChips[i] = c
+    end
+    return c
+end
+
 function WUI:RenderFooter()
     local list = WData.PendingList()
-    local x, maxW = 0, math.max(self.changeArea:GetWidth(), 200)
-    local used = 0
+    local previews = self:PreviewList()
+    -- one entry per tag: staged changes (cyan) first, then previews (grey)
+    local entries = {}
     for _, p in ipairs(list) do
-        used = used + 1
-        local c = self.changeChips[used]
-        if not c then
-            c = T.Chip(self.changeArea, "", 24)
-            self.changeChips[used] = c
-        end
-        c.accent, c.fg = T.c.added, T.c.added
         local info = WData.Info(p.id)
-        c:SetText2(WData.CategoryName(p.category) .. ": " .. (info.setName or info.name or "look") .. "   x")
-        c:SetOn(false)
         local category = p.category
-        c:SetScript("OnClick", function() WData.ClearPending(category) WUI:MarkDirty() end)
-        c.tooltipTitle = "Click to drop this change"
-        if x + c:GetWidth() <= maxW then
-            c:ClearAllPoints()
-            c:SetPoint("LEFT", self.changeArea, "LEFT", x, 0)
-            c:Show()
-            x = x + c:GetWidth() + 6
+        entries[#entries + 1] = { text = WData.CategoryName(category) .. ": " .. (info.setName or info.name or "look"),
+            color = T.c.added, tip = "Click to drop this change",
+            drop = function() WData.ClearPending(category) end }
+    end
+    for _, p in ipairs(previews) do
+        local category = p.category
+        entries[#entries + 1] = { text = "Preview  " .. WData.CategoryName(category) .. ": " .. (p.info.setName or p.info.name or "look"),
+            color = T.c.muted, accent = T.c.lockedFg, tip = "Preview only (not collected): click to remove",
+            drop = function() WUI:ClearPreview(category) end }
+    end
+
+    local maxW = math.max(self.changeArea:GetWidth(), 200)
+    local x, row, used, hidden = 0, 1, 0, {}
+    local MORE_W = 90 -- room kept on the last row for the "+N more" tag
+    for i, e in ipairs(entries) do
+        local c = self:ChangeChip(used + 1)
+        c.accent, c.fg = e.accent or e.color, e.color
+        c:SetText2(e.text .. "   x")
+        local w = c:GetWidth()
+        if x > 0 and x + w > maxW then
+            row, x = row + 1, 0
+        end
+        local lastRow = row == CHANGE_ROWS
+        local needMore = lastRow and i < #entries
+        if row > CHANGE_ROWS or (needMore and x + w > maxW - MORE_W) then
+            hidden[#hidden + 1] = e
         else
-            c:Hide()
+            used = used + 1
+            c:SetOn(false)
+            c.tooltipTitle, c.tooltipText = e.tip, nil
+            c:SetScript("OnClick", function() e.drop() WUI:MarkDirty() end)
+            c:ClearAllPoints()
+            c:SetPoint("TOPLEFT", self.changeArea, "TOPLEFT", x, -(row - 1) * CHANGE_ROW_H)
+            c:Show()
+            x = x + w + 6
         end
     end
-    -- previews (not collected, cannot be applied): grey tags after the changes
-    for _, p in ipairs(self:PreviewList()) do
+    if #hidden > 0 then
         used = used + 1
-        local c = self.changeChips[used]
-        if not c then
-            c = T.Chip(self.changeArea, "", 24)
-            self.changeChips[used] = c
-        end
-        c.accent, c.fg = T.c.lockedFg, T.c.muted
-        c:SetText2("Preview  " .. WData.CategoryName(p.category) .. ": " .. (p.info.setName or p.info.name or "look") .. "   x")
+        local c = self:ChangeChip(used)
+        c.accent, c.fg = T.c.border2, T.c.light
+        c:SetText2("+" .. #hidden .. " more")
         c:SetOn(false)
-        local category = p.category
-        c:SetScript("OnClick", function() WUI:ClearPreview(category) WUI:MarkDirty() end)
-        c.tooltipTitle = "Preview only (not collected): click to remove"
-        if x + c:GetWidth() <= maxW then
-            c:ClearAllPoints()
-            c:SetPoint("LEFT", self.changeArea, "LEFT", x, 0)
-            c:Show()
-            x = x + c:GetWidth() + 6
-        else
-            c:Hide()
-        end
+        local names = {}
+        for _, e in ipairs(hidden) do names[#names + 1] = e.text end
+        c.tooltipTitle = "More changes"
+        c.tooltipText = table.concat(names, "\n") .. "\n\nRight-click a slot to undo it, or Undo for everything."
+        c:SetScript("OnClick", nil)
+        c:ClearAllPoints()
+        c:SetPoint("TOPLEFT", self.changeArea, "TOPLEFT", math.min(x, maxW - c:GetWidth()), -(CHANGE_ROWS - 1) * CHANGE_ROW_H)
+        c:Show()
     end
     for i = used + 1, #self.changeChips do self.changeChips[i]:Hide() end
-    T.Shown(self.noChanges, #list == 0 and #self:PreviewList() == 0)
+    T.Shown(self.noChanges, #entries == 0)
+
     local has = #list > 0
     local ok, reason = WData.CanApply()
     T.SetButtonEnabled(self.apply, has and ok and true or false)
-    T.SetButtonEnabled(self.undo, has or #self:PreviewList() > 0)
+    T.SetButtonEnabled(self.undo, has or #previews > 0)
     self.reason:SetText((has and not ok and reason) and (_G[reason] or reason) or "")
 end
 

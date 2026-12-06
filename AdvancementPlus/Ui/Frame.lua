@@ -333,13 +333,15 @@ end
 -- Window, tabs ----------------------------------------------------------------
 
 local VANITY_MIN_H = 760
+local WARDROBE_MIN_H = 820 -- 3 rows of looks above the 3-row Changes bar
 
 -- Both pages share the window: its width follows the talent trees; the Vanity page needs a minimum height.
 function UI:ApplySize()
     local size = self.talentSize
     if not size then return end
     local h = size[2]
-    if self.tab == "vanity" or self.tab == "wardrobe" then h = math.max(h, VANITY_MIN_H) end
+    if self.tab == "vanity" then h = math.max(h, VANITY_MIN_H) end
+    if self.tab == "wardrobe" then h = math.max(h, WARDROBE_MIN_H) end
     self.frame:SetSize(size[1], h)
 end
 
