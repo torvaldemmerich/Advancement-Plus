@@ -413,6 +413,13 @@ local function IdAt(index)
 end
 
 function WUI:FillGrid()
+    -- The first time the tab opens, the panels are not laid out yet (width 0): tiles would get a negative size and
+    -- a model frame with a negative size draws the character across the whole screen. Wait for the next frame.
+    if self.grid:GetWidth() < 200 or self.grid:GetHeight() < 100 then
+        for _, b in ipairs(self.tiles) do b:Hide() end
+        self.dirty = true
+        return
+    end
     local tileW, rows = self:Geometry()
     local category = self.category
     local first = self.offset * COLS + 1
@@ -667,6 +674,13 @@ function WUI:RenderCharacter()
         T.Paint(b, selected and T.c.selection or T.c.window, border, 2)
     end
     local h = self.hover
+    -- same first-frame guard as the grid: no character until its frame has a real size
+    if self.model:GetWidth() < 50 or self.model:GetHeight() < 50 then
+        self.model:Hide()
+        self.dirty = true
+        return
+    end
+    self.model:Show()
     if h then
         self.mode:SetText("TRYING ON")
         T.SetTextColor(self.mode, T.c.added)
