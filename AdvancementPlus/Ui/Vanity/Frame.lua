@@ -14,7 +14,7 @@ local function Number(n)
     return BreakUpLargeNumbers and BreakUpLargeNumbers(n) or tostring(n)
 end
 
--- Saved filter (remembered between sessions; the search text is not).
+-- Saved filter (remembered between sessions, the search text too: db.vanitySearch).
 local function Filter()
     local db = ns.db
     if not db.vanityFilter then db.vanityFilter = VData.NewFilter() end
@@ -220,13 +220,16 @@ function VUI:CreateFilterBar()
     search:SetScript("OnTextChanged", function(e)
         e:UpdatePlaceholder()
         VUI.search = e:GetText()
+        ns.db.vanitySearch = VUI.search -- kept when the window closes and between sessions
         VUI:MarkDirty()
     end)
-    search:SetScript("OnEscapePressed", function(e)
-        if e:GetText() ~= "" then e:SetText("") end
-        e:ClearFocus()
-    end)
+    -- Esc only leaves the box (a second Esc closes the window); the search pill's x clears the text.
+    search:SetScript("OnEscapePressed", function(e) e:ClearFocus() end)
     self.searchBox = search
+    if ns.db.vanitySearch and ns.db.vanitySearch ~= "" then
+        search:SetText(ns.db.vanitySearch)
+        search:UpdatePlaceholder()
+    end
 
     -- Row 2: ownership (three joined chips), Heirloom, I can afford
     self.ownButtons = {}
@@ -616,32 +619,55 @@ function VUI:Deliver(item)
     end
 end
 
+-- After a purchase is sent, the item's ownership is checked twice a second (for up to 30 s) until the game reports
+-- it owned. The "item learned" event alone was not enough: in game it did not reach the addon, so the item looked
+-- unowned (no Deliver, no auto-delivery) until the window was reopened. The watch runs even if the window closes.
+local WATCH_EVERY, WATCH_FOR = 0.5, 30
+local watcher = CreateFrame("Frame")
+watcher:Hide()
+watcher:SetScript("OnUpdate", function(self, elapsed)
+    self.wait = (self.wait or 0) - elapsed
+    if self.wait > 0 then return end
+    self.wait = WATCH_EVERY
+    local w = VUI.watch
+    if not w then self:Hide() return end
+    if C_VanityCollection.IsCollectionItemOwned(w.id) then
+        VUI:OnLearned(w.id)
+    elseif GetTime() > w.giveUpAt then
+        VUI.watch = nil
+        self:Hide()
+        VUI:Toast("The purchase has not shown up yet. If it went through, reopen the window to deliver it.", T.c.gate)
+    end
+end)
+
 function VUI:Buy(item)
     VData.Buy(item, function(bought)
-        self.buyingId = bought.id
-        if ns.db.vanityAutoDeliver ~= false then
-            self.autoDeliverId = bought.id
-        end
+        self.watch = { id = bought.id, autoDeliver = ns.db.vanityAutoDeliver ~= false, giveUpAt = GetTime() + WATCH_FOR }
+        watcher.wait = WATCH_EVERY
+        watcher:Show()
         self:Toast("Buying " .. bought.name .. "...", T.c.light)
         self:MarkDirty()
     end)
 end
 
--- The game reports a newly owned item (after a purchase, or from anywhere else).
+-- An item became owned: after our purchase (found by the watch or the game's event, whichever comes first) or from
+-- anywhere else (a drop, a reward). Safe to call twice for the same item.
 function VUI:OnLearned(itemID)
-    VData.MarkOwned(itemID)
     local item = VData.Get(itemID)
-    if item and self.autoDeliverId == itemID then
-        self.autoDeliverId = nil
-        if VData.Deliver(item) then
+    local wasOwned = item and item.owned
+    VData.MarkOwned(itemID)
+    local w = self.watch
+    if w and w.id == itemID then
+        self.watch = nil
+        watcher:Hide()
+        if item and w.autoDeliver and VData.Deliver(item) then
             self:Toast("Bought " .. item.name .. " and sent it to your bags.")
+        elseif item then
+            self:Toast("Bought " .. item.name .. ". Click Deliver to bags to get it.")
         end
-    elseif item and self.buyingId == itemID then
-        self:Toast("Bought " .. item.name .. ". Click Deliver to bags to get it.")
-    elseif item then
+    elseif item and not wasOwned then
         self:Toast(item.name .. " was added to your collection.")
     end
-    if self.buyingId == itemID then self.buyingId = nil end
     self:MarkDirty()
 end
 
