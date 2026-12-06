@@ -366,14 +366,27 @@ local function Tile(parent)
     model.icon:SetPoint("CENTER")
     model.icon:Hide()
     b.model = model
+    -- Not collected: a dark veil over the model (model frames draw above their parent's textures, so the veil and
+    -- the corner labels live in frames stacked above the model).
+    local veil = CreateFrame("Frame", nil, b)
+    veil:SetAllPoints(model)
+    veil:SetFrameLevel(model:GetFrameLevel() + 1)
+    veil.tex = veil:CreateTexture(nil, "OVERLAY")
+    veil.tex:SetAllPoints()
+    veil.tex:SetTexture(T.c.deep[1], T.c.deep[2], T.c.deep[3], 0.62)
+    veil:Hide()
+    b.veil = veil
+    local labels = CreateFrame("Frame", nil, b)
+    labels:SetAllPoints(b)
+    labels:SetFrameLevel(model:GetFrameLevel() + 2)
     b.name = T.Text(b, 10, T.c.text, T.font.bold)
     b.name:SetPoint("BOTTOMLEFT", 4, 3)
     b.name:SetPoint("BOTTOMRIGHT", -4, 3)
     b.name:SetHeight(22)
     b.name:SetJustifyH("CENTER")
-    b.tag = T.Text(b, 8, T.c.rune, T.font.bold)
+    b.tag = T.Text(labels, 8, T.c.rune, T.font.bold)
     b.tag:SetPoint("TOPLEFT", 4, -4)
-    b.state = T.Text(b, 8, T.c.added, T.font.bold)
+    b.state = T.Text(labels, 8, T.c.added, T.font.bold)
     b.state:SetPoint("TOPRIGHT", -4, -4)
     b:SetScript("OnEnter", function(btn)
         btn.hover = true
@@ -394,8 +407,11 @@ function WUI.PaintTile(_, b)
     if not info then return end
     local border = T.c.border
     if b.staged then border = T.c.added elseif b.current then border = T.c.accent elseif b.hover then border = T.c.accentHi end
-    T.Paint(b, b.staged and T.c.addedBg or T.c.window, border, 2)
-    b:SetAlpha((info.collected or info.outfit) and 1 or 0.75)
+    local collected = info.collected or info.outfit
+    T.Paint(b, b.staged and T.c.addedBg or (collected and T.c.window or T.c.deep), border, 2)
+    -- hovering an uncollected look lifts the veil, so you can still see it clearly while trying it on
+    T.Shown(b.veil, not collected and not b.hover)
+    b:SetAlpha(1)
 end
 
 -- Grid geometry: columns fixed, rows from the height.
@@ -454,7 +470,9 @@ function WUI:FillGrid()
             end
             b.name:SetText(info.setName or info.name or "")
             local q = WData.Quality(info)
-            if q then
+            if not (info.collected or info.outfit) then
+                T.SetTextColor(b.name, T.c.lockedFg) -- greyed out: not collected
+            elseif q then
                 local r, g, bl = GetItemQualityColor(q)
                 b.name:SetTextColor(r or 1, g or 1, bl or 1)
             else
