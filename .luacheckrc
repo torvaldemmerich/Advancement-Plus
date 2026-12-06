@@ -9,6 +9,7 @@ globals = {
 }
 -- WoW 3.3.5 + Ascension client globals we read.
 read_globals = {
+    "geterrorhandler",
     "C_CharacterAdvancement", "C_ClassInfo", "C_GameMode", "CharacterAdvancementUtil", "BuildCreatorUtil",
     "SPEC_SWAP_SPELLS", "IsSpellKnown", "GetSpellDescription",
     "UnitName", "GetRealmName", "WorldFrame", "strfind", "GetUnitSpeed", "ERR_CHANGE_SPEC_MOVING",

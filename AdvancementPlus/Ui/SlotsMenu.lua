@@ -174,7 +174,7 @@ function MenuMixin:Render()
         if data.unlocked then unlocked = unlocked + 1 end
         row.roman:SetText(Slots.ROMAN[data.index] or data.index)
         local ring = data.active and T.c.accent or (data.unlocked and T.c.border2 or T.c.border)
-        row.badge:SetBackdropBorderColor(ring[1], ring[2], ring[3], 1)
+        T.SetBorder(row.badge, ring)
         T.SetTextColor(row.roman, data.active and T.c.accentHi or (data.unlocked and T.c.light or T.c.lockedFg))
         row.name:SetText(data.name)
         if data.active then

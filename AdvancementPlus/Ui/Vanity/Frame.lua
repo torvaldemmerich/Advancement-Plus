@@ -496,7 +496,7 @@ function VUI:Refresh()
 
     -- header
     local all = counts.All
-    self.collected:SetText(string.format("|cffdde4f5%s|r of %s collected", Number(all.owned), Number(all.total)))
+    self.collected:SetText(string.format("|cfff3f4f5%s|r of %s collected", Number(all.owned), Number(all.total)))
     self.progress:SetWidth(math.max(1, 220 * (all.total > 0 and all.owned / all.total or 0)))
     self.tokens:SetText(Number((VData.Tokens())))
     self.tokensPanel:SetWidth(self.tokens:GetStringWidth() + 140)

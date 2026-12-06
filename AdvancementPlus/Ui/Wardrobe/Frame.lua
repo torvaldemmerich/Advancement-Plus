@@ -826,6 +826,8 @@ function WUI:RenderCharacter()
     local infos = {}
     for _, p in ipairs(previews) do infos[#infos + 1] = p.info end
     WModels.ShowCharacter(self.model, infos)
+    self.model:SetFacing(self.model.facing) -- SetUnit resets the camera: keep the player's turn and zoom
+    self.model:SetPosition(self.model.zoom, 0, 0)
     if self.noteText then
         self.note.text:SetText(self.noteText)
         self.note:Show()
@@ -936,21 +938,25 @@ end
 function WUI:ClearPreview(category)
     self.previews = self.previews or {}
     self.previewOrder = self.previewOrder or {}
+    self.previewNotes = self.previewNotes or {}
     if category then
-        self.previews[category] = nil
+        self.previews[category], self.previewNotes[category] = nil, nil
         for i = #self.previewOrder, 1, -1 do
             if self.previewOrder[i] == category then table.remove(self.previewOrder, i) end
         end
     else
         wipe(self.previews)
         wipe(self.previewOrder)
+        wipe(self.previewNotes)
     end
-    self.noteText = next(self.previews) and self.noteText or nil
+    -- the note on the model viewer belongs to the latest remaining preview
+    local last = self.previewOrder[#self.previewOrder]
+    self.noteText = last and self.previewNotes[last] or nil
 end
 
 function WUI:ShowPreview(category, info, note)
     self:ClearPreview(category)
-    self.previews[category] = info
+    self.previews[category], self.previewNotes[category] = info, note
     self.previewOrder[#self.previewOrder + 1] = category
     self.noteText = note
 end

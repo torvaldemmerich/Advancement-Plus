@@ -134,8 +134,8 @@ function T.Paint(frame, bg, border, kind)
     local b = border or bg
     frame:SetBackdropBorderColor(b[1], b[2], b[3], b[4] or 1)
     if panel and not frame.sheen then
-        local top = lighten(bg, 0.05)
-        Gradient(frame):SetGradientAlpha("VERTICAL", bg[1], bg[2], bg[3], 1, top[1], top[2], top[3], 1)
+        local top, a = lighten(bg, 0.05), bg[4] or 1 -- keep a translucent fill translucent
+        Gradient(frame):SetGradientAlpha("VERTICAL", bg[1], bg[2], bg[3], a, top[1], top[2], top[3], a)
         frame.panelGradient:Show()
         frame.panelHighlight:Show()
     elseif frame.panelGradient then
@@ -310,6 +310,11 @@ function T.Popover(parent, width)
     return p
 end
 
+-- SetBackdropBorderColor with a theme colour (keeps its alpha; the frame colours are translucent).
+function T.SetBorder(frame, c)
+    frame:SetBackdropBorderColor(c[1], c[2], c[3], c[4] or 1)
+end
+
 -- Single-line text field with a placeholder.
 function T.EditBox(parent, width, height, placeholder)
     local e = CreateFrame("EditBox", nil, parent)
@@ -333,8 +338,7 @@ function T.EditBox(parent, width, height, placeholder)
     e:SetScript("OnEditFocusLost", function(self)
         self.hasFocus = false
         UpdatePlaceholder(self)
-        local b = self.highlightBorder or T.c.border
-        self:SetBackdropBorderColor(b[1], b[2], b[3], b[4] or 1)
+        T.SetBorder(self, self.highlightBorder or T.c.border)
     end)
     e:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
     e:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)

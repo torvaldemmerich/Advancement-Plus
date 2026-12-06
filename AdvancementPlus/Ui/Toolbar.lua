@@ -63,8 +63,7 @@ function ToolbarMixin:Render(enabled, query, hits)
     if not enabled and box.hasFocus then box:ClearFocus() end
     box.highlightBorder = query and T.c.bright or nil
     if not box.hasFocus then
-        local b = box.highlightBorder or T.c.border2
-        box:SetBackdropBorderColor(b[1], b[2], b[3], 1)
+        T.SetBorder(box, box.highlightBorder or T.c.border)
     end
 
     if not enabled then

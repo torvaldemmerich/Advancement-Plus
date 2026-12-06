@@ -22,7 +22,9 @@ local function Dispatch(event, ...)
     local list = handlers[event]
     if not list then return end
     for i = 1, #list do
-        list[i](event, ...)
+        -- one failing handler must not stop the others for the same event (BAG_UPDATE feeds several pages)
+        local ok, err = pcall(list[i], event, ...)
+        if not ok then geterrorhandler()(err) end
     end
 end
 
@@ -60,7 +62,7 @@ end
 eventFrame:SetScript("OnEvent", function(_, event, ...) Dispatch(event, ...) end)
 
 function ns.Print(msg)
-    DEFAULT_CHAT_FRAME:AddMessage("|cffe2b84fAdvancement Plus:|r " .. tostring(msg))
+    DEFAULT_CHAT_FRAME:AddMessage("|cff35eebbAdvancement Plus:|r " .. tostring(msg))
 end
 
 ns.On("ADDON_LOADED", function(_, name)

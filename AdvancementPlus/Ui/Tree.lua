@@ -279,7 +279,7 @@ function TreeMixin:Render(tree, title, query)
                 local decor = self:ChoiceDecor(d)
                 local taken = a.plan > 0 or bNode.plan > 0
                 local col = taken and T.c.lineOn or T.c.border2
-                decor.bracket:SetBackdropBorderColor(col[1], col[2], col[3], 1)
+                T.SetBorder(decor.bracket, col)
                 decor.bracket:ClearAllPoints()
                 decor.bracket:SetPoint("TOPLEFT", self.canvas, "TOPLEFT", lefts[1] - 5, -(y - 5))
                 decor.bracket:SetSize(size * 2 + gap + 10, size + 10)

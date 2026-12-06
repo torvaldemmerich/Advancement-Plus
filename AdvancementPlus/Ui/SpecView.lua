@@ -44,7 +44,7 @@ local function CreateRow(parent)
 
     row.name = T.Text(row, 22, T.c.text, T.font.head)
     row.name:SetPoint("TOPLEFT", row.icon, "TOPRIGHT", 18, -2)
-    row.badge = T.Text(row, 11, T.c.bright, T.font.bold)
+    row.badge = T.Text(row, 11, { 0.016, 0.07, 0.05 }, T.font.bold) -- dark on the mint badge
     row.badgeBg = T.Rect(row, T.c.gold, "ARTWORK")
     row.badge:SetPoint("LEFT", row.name, "RIGHT", 14, 0)
     row.badge:SetText(" ACTIVE ")
@@ -111,10 +111,10 @@ function View:Render(model, width, height)
             if spec[flag[1]] then tags[#tags + 1] = flag[2] end
         end
         for _, stat in ipairs(spec.PrimaryStats or {}) do
-            tags[#tags + 1] = "|cffcba0f8" .. stat .. "|r"
+            tags[#tags + 1] = "|cff35eebb" .. stat .. "|r"
         end
         if spec.DifficultyRating then
-            tags[#tags + 1] = "|cff4fd6a8Complexity: " .. spec.DifficultyRating .. "|r"
+            tags[#tags + 1] = "|cffc7cacdComplexity: " .. spec.DifficultyRating .. "|r"
         end
         row.tags:SetText(table.concat(tags, "   ·   "))
         row.desc:SetText(spec.Description or "")
