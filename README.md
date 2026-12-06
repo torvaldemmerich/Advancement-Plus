@@ -6,6 +6,8 @@ Advancement Plus replaces the default talent window with a cleaner, faster one, 
 browse, buy and deliver your **Vanity** items. Everything sits in one window with two tabs: **Talents** and
 **Vanity**. (Wardrobe is planned.)
 
+![The Talents tab: class tree and spec tree side by side](images/talents.png)
+
 ---
 
 ## What's different from the default window
@@ -29,7 +31,15 @@ browse, buy and deliver your **Vanity** items. Everything sits in one window wit
   paste in Discord or a browser.
 - **Import a build.** Paste a coa-core.cc talent link and the build is set up for you to review and apply.
 
+![A talent being removed: the bottom bar shows the respec cost before you apply](images/talents-respec-cost.png)
+
+Click your spec name at the top to see all specializations and switch between them:
+
+![The specializations view](images/specializations.png)
+
 ### Vanity tab
+
+![The Vanity tab: categories, filters, the item list and the preview](images/vanity.png)
 
 - **Everything on one screen**: categories on the left, the items in the middle, a preview on the right. No
   more flipping through pages of 9 items.
