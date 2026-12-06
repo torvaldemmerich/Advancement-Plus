@@ -78,6 +78,7 @@ local function ShowHelp()
     ns.Print("/adv scale <0.5-1.5> - window scale (now " .. tostring(ns.db and ns.db.scale) .. ")")
     ns.Print("/adv replace on|off - open this window with the Talents key instead of the default one")
     ns.Print("/adv vanity - open the Vanity collection")
+    ns.Print("/adv wardrobe - open the Wardrobe")
     ns.Print("/adv vanitydump - save the raw Vanity data for troubleshooting (/adv vanitydump clear removes it)")
     ns.Print("/adv wardrobedump - save the raw Wardrobe data for troubleshooting (/adv wardrobedump clear removes it)")
     ns.Print("/adv classic - open the default Character Advancement window")
@@ -110,6 +111,8 @@ SlashCmdList.COAPLANNER = function(msg)
         end
     elseif command == "vanity" then
         ns.VanityUI:Toggle()
+    elseif command == "wardrobe" then
+        ns.WardrobeUI:Toggle()
     elseif command == "vanitydump" then
         if arg == "clear" then
             ns.db.vanityDump = nil

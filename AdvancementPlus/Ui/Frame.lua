@@ -167,6 +167,7 @@ function UI:Create()
 
     -- Vanity page and the tabs
     self.vanityPage = ns.VanityUI:Create(f)
+    self.wardrobePage = ns.WardrobeUI:Create(f)
     self:CreateTabs()
 
     f:SetScript("OnShow", function()
@@ -184,7 +185,7 @@ function UI:Create()
         UI.suppressUnsaved = nil
     end)
     f:SetScript("OnUpdate", function()
-        if UI.dirty and UI.tab ~= "vanity" then
+        if UI.dirty and UI.tab == "talents" then
             UI.dirty = false
             UI:Render()
         end
@@ -338,7 +339,7 @@ function UI:ApplySize()
     local size = self.talentSize
     if not size then return end
     local h = size[2]
-    if self.tab == "vanity" then h = math.max(h, VANITY_MIN_H) end
+    if self.tab == "vanity" or self.tab == "wardrobe" then h = math.max(h, VANITY_MIN_H) end
     self.frame:SetSize(size[1], h)
 end
 
@@ -354,7 +355,7 @@ function UI:StopDrag()
     ns.db.point = { point, relativePoint, x, y }
 end
 
-local TABS = { { "talents", "Talents" }, { "vanity", "Vanity" } }
+local TABS = { { "talents", "Talents" }, { "vanity", "Vanity" }, { "wardrobe", "Wardrobe" } }
 
 function UI:CreateTabs()
     self.tabs = {}
@@ -372,23 +373,27 @@ function UI:CreateTabs()
 end
 
 function UI:SetTab(tab)
-    if tab ~= "vanity" or not ns.VanityData.IsAvailable() then tab = "talents" end
+    if tab == "vanity" and not ns.VanityData.IsAvailable() then tab = "talents" end
+    if tab == "wardrobe" and not ns.WardrobeData.IsAvailable() then tab = "talents" end
+    if tab ~= "vanity" and tab ~= "wardrobe" then tab = "talents" end
     self.tab = tab
     if ns.db then ns.db.tab = tab end
     for _, b in ipairs(self.tabs) do
         b.style = (b.key == tab) and "accent" or "secondary"
         b:Repaint()
     end
-    if tab == "vanity" then
+    if tab == "talents" then
+        self.vanityPage:Hide()
+        self.wardrobePage:Hide()
+        self.talentPage:Show()
+        self:Refresh()
+    else
         self.slotsMenu:Hide()
         self.talentPage:Hide()
         if not self.talentSize then self:Render() end -- the window size comes from the talent layout
         self:ApplySize()
-        self.vanityPage:Show()
-    else
-        self.vanityPage:Hide()
-        self.talentPage:Show()
-        self:Refresh()
+        T.Shown(self.vanityPage, tab == "vanity")
+        T.Shown(self.wardrobePage, tab == "wardrobe")
     end
 end
 

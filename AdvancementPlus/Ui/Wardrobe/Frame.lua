@@ -1,0 +1,790 @@
+-- Wardrobe page (the "Wardrobe" tab of the main window), layout A "Dressing room":
+--   left: your character (big, turnable) with the slot buttons around it (illusions under the melee weapons);
+--   right: section tabs, category chips, visible filters (collected, web store / Bazaar, quality, armor or weapon
+--   type), sort, search, and a scrolling grid of models, each wearing one appearance;
+--   bottom: staged changes, Save as outfit, Undo, Apply.
+-- Hover a tile: your character tries it on. Click: it is staged (collected looks only). Nothing changes until Apply.
+local _, ns = ...
+local T = ns.Theme
+local WData = ns.WardrobeData
+local WModels = ns.WardrobeModels
+local WUI = {}
+ns.WardrobeUI = WUI
+
+local HEADER_H, GAP, LEFT_W = 56, 10, 380
+local COLS, TILE_H, TILE_GAP = 5, 150, 8
+local ARMOR = { { "FILTER_ARMOR_CLOTH", "Cloth" }, { "FILTER_ARMOR_LEATHER", "Leather" }, { "FILTER_ARMOR_MAIL", "Mail" },
+    { "FILTER_ARMOR_PLATE", "Plate" } }
+local MELEE = { { "FILTER_WEAPON_AXE", "Axe 1H" }, { "FILTER_WEAPON_AXE2", "Axe 2H" }, { "FILTER_WEAPON_SWORD", "Sword 1H" },
+    { "FILTER_WEAPON_SWORD2", "Sword 2H" }, { "FILTER_WEAPON_MACE", "Mace 1H" }, { "FILTER_WEAPON_MACE2", "Mace 2H" },
+    { "FILTER_WEAPON_DAGGER", "Dagger" }, { "FILTER_WEAPON_FIST", "Fist" }, { "FILTER_WEAPON_POLEARM", "Polearm" },
+    { "FILTER_WEAPON_STAFF", "Staff" }, { "FILTER_WEAPON_SPEAR", "Spear" }, { "FILTER_WEAPON_FISHING_POLE", "Fishing pole" } }
+local TYPES = {
+    armor = ARMOR,
+    main = MELEE,
+    off = { { "FILTER_ARMOR_SHIELD", "Shield" }, { "FILTER_INVTYPE_HOLDABLE", "Held in off-hand" }, unpack(MELEE) },
+    ranged = { { "FILTER_WEAPON_BOW", "Bow" }, { "FILTER_WEAPON_GUN", "Gun" }, { "FILTER_WEAPON_CROSSBOW", "Crossbow" },
+        { "FILTER_WEAPON_WAND", "Wand" }, { "FILTER_WEAPON_THROWN", "Thrown" } },
+}
+local QUALITY = { { "FILTER_ITEM_QUALITY_UNCOMMON", 2 }, { "FILTER_ITEM_QUALITY_RARE", 3 }, { "FILTER_ITEM_QUALITY_EPIC", 4 },
+    { "FILTER_ITEM_QUALITY_LEGENDARY", 5 }, { "FILTER_ITEM_QUALITY_HEIRLOOM", 7 } }
+local SORTS = { { "SORT_ALPHABETICAL_ASC", "Name A–Z" }, { "SORT_ALPHABETICAL_DESC", "Name Z–A" },
+    { "SORT_RECENTLY_COLLECTED_DESC", "Newest first" }, { "SORT_RECENTLY_COLLECTED_ASC", "Oldest first" },
+    { "SORT_ID_ASC", "Appearance ID" } }
+-- The outfit list starts with the game's own "New Outfit" entry: clicking it saves the current look.
+local NEW_OUTFIT = "New Outfit"
+-- Slot buttons around the character (item category ids: 1 head ... 14 off hand; 15 / 16 illusions).
+local LEFT_SLOTS, RIGHT_SLOTS, WEAPON_SLOTS = { 1, 2, 3, 4, 6, 5, 7 }, { 8, 9, 10, 11 }, { 13, 14, 12 }
+
+-- Saved settings (filters per section, last section; the search text too).
+local function S()
+    local db = ns.db
+    db.wardrobe = db.wardrobe or {}
+    local s = db.wardrobe
+    s.section = s.section or "items"
+    s.category = s.category or {}
+    s.own = s.own or "all"
+    s.src, s.qual, s.types = s.src or {}, s.qual or {}, s.types or {}
+    s.sort = s.sort or "SORT_ALPHABETICAL_ASC"
+    s.search = s.search or ""
+    return s
+end
+
+local function SectionInfo(key)
+    for _, sec in ipairs(WData.SECTIONS) do if sec.key == key then return sec end end
+    return WData.SECTIONS[1]
+end
+
+-- Categories shown as chips for a section (items: armor and weapons, then the two illusions).
+local function SectionCategories(key)
+    local sec = SectionInfo(key)
+    local list = {}
+    for _, cat in ipairs(WData.Categories(sec.type)) do list[#list + 1] = cat end
+    if key == "items" then
+        for _, cat in ipairs(WData.Categories("APPEARANCE_TYPE_ILLUSION")) do list[#list + 1] = cat end
+    end
+    return list
+end
+
+local function CurrentCategory()
+    local s = S()
+    local cats = SectionCategories(s.section)
+    local id = s.category[s.section]
+    for _, cat in ipairs(cats) do if cat.id == id then return id end end
+    return cats[1] and cats[1].id
+end
+
+-- Page --------------------------------------------------------------------------------------------------------
+
+function WUI:Create(window)
+    if self.frame then return self.frame end
+    local f = CreateFrame("Frame", nil, window)
+    f:SetAllPoints(window)
+    f:Hide()
+    self.frame = f
+    self.offset, self.tiles, self.slotButtons, self.chips = 0, {}, {}, {}
+
+    self:CreateHeader()
+    self:CreateCharacter()
+    self:CreateFooter()
+
+    self.main = CreateFrame("Frame", nil, f)
+    self.main:SetPoint("TOPLEFT", self.left, "TOPRIGHT", GAP, 0)
+    self.main:SetPoint("BOTTOMRIGHT", self.footer, "TOPRIGHT", 0, GAP)
+    self:CreateFilterBar()
+    self:CreateGrid()
+
+    f:SetScript("OnShow", function() WUI:Requery() end)
+    f:SetScript("OnUpdate", function()
+        if WUI.dirty then
+            WUI.dirty = false
+            WUI:Refresh()
+        end
+    end)
+    for _, event in ipairs({ "PENDING_APPEARANCE_CHANGED", "APPLY_PENDING_APPEARANCE_RESULT", "APPEARANCE_COLLECTED",
+        "APPEARANCE_UNCOLLECTED", "PLAYER_EQUIPMENT_CHANGED" }) do
+        ns.On(event, function() WUI:MarkDirty() end)
+    end
+    return f
+end
+
+function WUI:CreateHeader()
+    local f = self.frame
+    local header = T.Panel(f, T.c.surface, T.c.border, 1)
+    header:SetPoint("TOPLEFT", 4, -4)
+    header:SetPoint("TOPRIGHT", -4, -4)
+    header:SetHeight(HEADER_H)
+    header:EnableMouse(true)
+    header:RegisterForDrag("LeftButton")
+    header:SetScript("OnDragStart", function() ns.UI:StartDrag() end)
+    header:SetScript("OnDragStop", function() ns.UI:StopDrag() end)
+    self.header = header
+
+    local title = T.Text(header, 20, T.c.text, T.font.head)
+    title:SetPoint("LEFT", 20, 0)
+    title:SetText("Wardrobe")
+
+    self.sectionButtons = {}
+    local prev
+    for _, sec in ipairs(WData.SECTIONS) do
+        local b = T.Chip(header, sec.label, 30)
+        if prev then b:SetPoint("LEFT", prev, "RIGHT", 2, 0) else b:SetPoint("LEFT", title, "RIGHT", 24, 0) end
+        b:SetScript("OnClick", function() WUI:SetSection(sec.key) end)
+        b.key = sec.key
+        self.sectionButtons[#self.sectionButtons + 1] = b
+        prev = b
+    end
+
+    local close = T.Button(header, 36, 36, "X", "secondary")
+    close:SetPoint("RIGHT", -20, 0)
+    close:SetScript("OnClick", function() ns.UI.frame:Hide() end)
+
+    -- The game's two display switches (shown as check boxes: on = visible).
+    self.showSpells = T.Check(header, "Show spell visuals")
+    self.showSpells:SetPoint("RIGHT", close, "LEFT", -16, 0)
+    self.showItems = T.Check(header, "Show transmog")
+    self.showItems:SetPoint("RIGHT", self.showSpells, "LEFT", -16, 0)
+    local function Apply()
+        WData.SetCanSee(self.showItems.checked, self.showSpells.checked)
+    end
+    self.showItems.onChange, self.showSpells.onChange = Apply, Apply
+end
+
+-- Left: the character and its slots ------------------------------------------------------------------------------
+
+local function SlotButton(parent, categoryID, size)
+    local b = CreateFrame("Button", nil, parent)
+    b:SetSize(size, size)
+    b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    b.category = categoryID
+    b.icon = b:CreateTexture(nil, "ARTWORK")
+    b.icon:SetPoint("TOPLEFT", 2, -2)
+    b.icon:SetPoint("BOTTOMRIGHT", -2, 2)
+    b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    b:SetScript("OnClick", function(btn, mouse)
+        if mouse == "RightButton" then
+            -- right-click: drop this slot's staged change
+            if WData.Pending(btn.category) then WData.ClearPending(btn.category) WUI:MarkDirty() end
+        else
+            WUI:SetCategory("items", btn.category)
+        end
+    end)
+    b:SetScript("OnEnter", function(btn)
+        GameTooltip:SetOwner(btn, "ANCHOR_RIGHT")
+        GameTooltip:SetText(WData.CategoryName(btn.category), 1, 1, 1)
+        local id = WData.Pending(btn.category) or WData.Current(btn.category)
+        local info = id and WData.Info(id)
+        if info and info.name then GameTooltip:AddLine(info.name, T.c.light[1], T.c.light[2], T.c.light[3]) end
+        if WData.Pending(btn.category) then
+            GameTooltip:AddLine("Changed (not applied yet). Right-click to undo.", T.c.added[1], T.c.added[2], T.c.added[3], true)
+        end
+        GameTooltip:Show()
+    end)
+    b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    return b
+end
+
+function WUI:CreateCharacter()
+    local left = T.Panel(self.frame, T.c.surface, T.c.border, "round")
+    left:SetPoint("TOPLEFT", self.header, "BOTTOMLEFT", 12, -GAP)
+    left:SetWidth(LEFT_W)
+    self.left = left
+
+    local stage = T.Panel(left, T.c.deep, T.c.border, "round")
+    stage:SetPoint("TOPLEFT", 64, -12)
+    stage:SetPoint("BOTTOMRIGHT", -64, 96)
+    local model = CreateFrame("DressUpModel", nil, stage)
+    model:SetPoint("TOPLEFT", 4, -22)
+    model:SetPoint("BOTTOMRIGHT", -4, 20)
+    model:EnableMouse(true)
+    model:EnableMouseWheel(true)
+    model.facing, model.zoom = 0, 0
+    model:SetScript("OnMouseDown", function(m) m.dragX = GetCursorPosition() end)
+    model:SetScript("OnMouseUp", function(m) m.dragX = nil end)
+    model:SetScript("OnUpdate", function(m)
+        if m.dragX then
+            local x = GetCursorPosition()
+            m.facing = m.facing + (x - m.dragX) * 0.01
+            m.dragX = x
+            m:SetFacing(m.facing)
+        end
+    end)
+    model:SetScript("OnMouseWheel", function(m, delta)
+        m.zoom = math.max(-1, math.min(3, m.zoom + delta * 0.25))
+        m:SetPosition(m.zoom, 0, 0)
+    end)
+    self.model = model
+    self.mode = T.Text(stage, 10, T.c.muted, T.font.bold)
+    self.mode:SetPoint("TOPLEFT", 10, -8)
+    self.lookName = T.Text(stage, 12, T.c.text, T.font.bold)
+    self.lookName:SetPoint("BOTTOM", 0, 22)
+    self.lookName:SetWidth(LEFT_W - 160)
+    self.lookName:SetJustifyH("CENTER")
+    local hint = T.Text(stage, 9, T.c.lockedFg, T.font.body)
+    hint:SetPoint("BOTTOM", 0, 6)
+    hint:SetText("Drag to turn  ·  wheel to zoom")
+
+    local function Column(ids, anchorPoint, x)
+        for i, id in ipairs(ids) do
+            local b = SlotButton(left, id, 44)
+            b:SetPoint(anchorPoint, left, anchorPoint, x, -12 - (i - 1) * 50)
+            self.slotButtons[#self.slotButtons + 1] = b
+        end
+    end
+    Column(LEFT_SLOTS, "TOPLEFT", 12)
+    Column(RIGHT_SLOTS, "TOPRIGHT", -12)
+    for i, id in ipairs(WEAPON_SLOTS) do
+        local b = SlotButton(left, id, 44)
+        b:SetPoint("BOTTOM", left, "BOTTOM", (i - 2) * 60, 40)
+        self.slotButtons[#self.slotButtons + 1] = b
+        local illusion = (id == 13 and 15) or (id == 14 and 16) or nil
+        if illusion then
+            local ib = SlotButton(left, illusion, 24)
+            ib:SetPoint("TOP", b, "BOTTOM", 0, -4)
+            self.slotButtons[#self.slotButtons + 1] = ib
+        end
+    end
+end
+
+-- Right: filters and the grid ------------------------------------------------------------------------------------
+
+function WUI:CreateFilterBar()
+    local bar = T.Panel(self.main, T.c.surface, T.c.border, "round")
+    bar:SetPoint("TOPLEFT")
+    bar:SetPoint("TOPRIGHT")
+    self.bar = bar
+
+    self.sortButton = T.Chip(bar, "Sort", 30)
+    self.sortButton:SetPoint("TOPRIGHT", -12, -10)
+    self.sortButton:SetScript("OnClick", function()
+        local s = S()
+        for i, opt in ipairs(SORTS) do
+            if opt[1] == s.sort then s.sort = SORTS[i % #SORTS + 1][1] break end
+        end
+        WUI:Requery()
+    end)
+    local search = T.EditBox(bar, 200, 30, "Search")
+    search:SetPoint("TOPLEFT", 12, -10)
+    search:SetPoint("RIGHT", self.sortButton, "LEFT", -10, 0)
+    search:SetScript("OnTextChanged", function(e)
+        e:UpdatePlaceholder()
+        S().search = e:GetText()
+        WUI.searchAt = GetTime() + 0.3 -- the client query runs once typing pauses
+    end)
+    search:SetScript("OnEscapePressed", function(e) e:ClearFocus() end)
+    search:SetScript("OnUpdate", function()
+        if WUI.searchAt and GetTime() >= WUI.searchAt then
+            WUI.searchAt = nil
+            WUI:Requery()
+        end
+    end)
+    self.search = search
+
+    self.ownButtons = {}
+    for i, o in ipairs({ { "all", "All" }, { "yes", "Collected" }, { "no", "Not collected" } }) do
+        local b = T.Chip(bar, o[2], 28)
+        if i == 1 then b:SetPoint("TOPLEFT", 12, -48) else b:SetPoint("LEFT", self.ownButtons[i - 1], "RIGHT", 2, 0) end
+        b:SetScript("OnClick", function() S().own = o[1] WUI:Requery() end)
+        b.key = o[1]
+        self.ownButtons[i] = b
+    end
+    local function Toggle(set, key)
+        return function()
+            set[key] = not set[key] or nil
+            WUI:Requery()
+        end
+    end
+    self.web = T.Chip(bar, TRANSMOG_AVAILABLE_ON_WEB or "Web store", 28)
+    self.web:SetPoint("LEFT", self.ownButtons[3], "RIGHT", 12, 0)
+    self.web:SetScript("OnClick", function() Toggle(S().src, "FILTER_AVAILABLE_ON_THE_WEB_STORE")() end)
+    self.bazaar = T.Chip(bar, TRANSMOG_AVAILABLE_ON_BAZAAR or "Bazaar", 28)
+    self.bazaar:SetPoint("LEFT", self.web, "RIGHT", 6, 0)
+    self.bazaar:SetScript("OnClick", function() Toggle(S().src, "FILTER_AVAILABLE_ON_THE_ETHEREAL_BAZAAR")() end)
+
+    self.qualityChips = {}
+    for i, q in ipairs(QUALITY) do
+        local r, g, b = GetItemQualityColor(q[2])
+        local c = T.Chip(bar, _G["ITEM_QUALITY" .. q[2] .. "_DESC"] or q[1], 26)
+        c.fg = { r or 1, g or 1, b or 1 }
+        c.key = q[1]
+        c:SetScript("OnClick", function() Toggle(S().qual, q[1])() end)
+        self.qualityChips[i] = c
+    end
+
+    self.typeLabel = T.Text(bar, 11, T.c.muted, T.font.bold)
+    self.typeChips = {}
+    self.categoryChips = {}
+    self.result = T.Text(bar, 12, T.c.muted, T.font.body)
+    self.collected = T.Text(bar, 12, T.c.muted, T.font.body)
+end
+
+local function ChipRow(bar, chips, x0, y, maxW)
+    local x = x0
+    for _, c in ipairs(chips) do
+        if x + c:GetWidth() > maxW and x > x0 then x, y = x0, y - 30 end
+        c:ClearAllPoints()
+        c:SetPoint("TOPLEFT", bar, "TOPLEFT", x, y)
+        c:Show()
+        x = x + c:GetWidth() + 6
+    end
+    return y - 30
+end
+
+function WUI:CreateGrid()
+    local grid = T.Panel(self.main, T.c.surface, T.c.border, "round")
+    grid:SetPoint("TOPLEFT", self.bar, "BOTTOMLEFT", 0, -GAP)
+    grid:SetPoint("BOTTOMRIGHT")
+    grid:EnableMouseWheel(true)
+    grid:SetScript("OnMouseWheel", function(_, delta) WUI:Scroll(-delta) end)
+    self.grid = grid
+    self.empty = T.Text(grid, 14, T.c.muted, T.font.body)
+    self.empty:SetPoint("TOP", 0, -40)
+    self.empty:SetText("Nothing matches these filters.")
+    self.pageText = T.Text(grid, 11, T.c.muted, T.font.body)
+    self.pageText:SetPoint("BOTTOMRIGHT", -12, 8)
+end
+
+local function Tile(parent)
+    local b = CreateFrame("Button", nil, parent)
+    b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    local model = CreateFrame("DressUpModel", nil, b)
+    model:SetPoint("TOPLEFT", 3, -3)
+    model:SetPoint("BOTTOMRIGHT", -3, 30)
+    model:EnableMouse(false)
+    model.icon = model:CreateTexture(nil, "ARTWORK")
+    model.icon:SetSize(48, 48)
+    model.icon:SetPoint("CENTER")
+    model.icon:Hide()
+    b.model = model
+    b.name = T.Text(b, 11, T.c.text, T.font.bold)
+    b.name:SetPoint("BOTTOMLEFT", 6, 6)
+    b.name:SetPoint("BOTTOMRIGHT", -6, 6)
+    b.name:SetHeight(24)
+    b.name:SetJustifyH("CENTER")
+    b.tag = T.Text(b, 9, T.c.rune, T.font.bold)
+    b.tag:SetPoint("TOPLEFT", 6, -5)
+    b.state = T.Text(b, 9, T.c.added, T.font.bold)
+    b.state:SetPoint("TOPRIGHT", -6, -5)
+    b:SetScript("OnEnter", function(btn)
+        btn.hover = true
+        WUI:PaintTile(btn)
+        if btn.info then WUI:Hover(btn.info) end
+    end)
+    b:SetScript("OnLeave", function(btn)
+        btn.hover = false
+        WUI:PaintTile(btn)
+        WUI:Hover(nil)
+    end)
+    b:SetScript("OnClick", function(btn, mouse) if btn.info then WUI:Pick(btn.info, mouse) end end)
+    return b
+end
+
+function WUI.PaintTile(_, b)
+    local info = b.info
+    if not info then return end
+    local border = T.c.border
+    if b.staged then border = T.c.added elseif b.current then border = T.c.accent elseif b.hover then border = T.c.accentHi end
+    T.Paint(b, b.staged and T.c.addedBg or T.c.window, border, 2)
+    b:SetAlpha((info.collected or info.outfit) and 1 or 0.75)
+end
+
+-- Grid geometry: columns fixed, rows from the height.
+function WUI:Geometry()
+    local w = self.grid:GetWidth() - 24
+    local h = self.grid:GetHeight() - 30
+    local tileW = math.floor((w - (COLS - 1) * TILE_GAP) / COLS)
+    local rows = math.max(1, math.floor((h + TILE_GAP) / (TILE_H + TILE_GAP)))
+    return tileW, rows
+end
+
+function WUI:Scroll(rows)
+    local total = WData.PageCount() * WData.PAGE
+    local _, visibleRows = self:Geometry()
+    local maxOffset = math.max(0, math.ceil(total / COLS) - visibleRows)
+    self.offset = math.max(0, math.min(maxOffset, self.offset + rows))
+    self:FillGrid()
+end
+
+-- The appearance at a 1-based result index (pages are fetched on demand).
+local function IdAt(index)
+    local page = math.floor((index - 1) / WData.PAGE) + 1
+    local ids = WData.Page(page)
+    return ids[(index - 1) % WData.PAGE + 1]
+end
+
+function WUI:FillGrid()
+    local tileW, rows = self:Geometry()
+    local category = self.category
+    local first = self.offset * COLS + 1
+    local shown = 0
+    for slot = 1, COLS * rows do
+        local b = self.tiles[slot]
+        if not b then
+            b = Tile(self.grid)
+            self.tiles[slot] = b
+        end
+        local id = IdAt(first + slot - 1)
+        if id then
+            shown = shown + 1
+            local col, row = (slot - 1) % COLS, math.floor((slot - 1) / COLS)
+            b:ClearAllPoints()
+            b:SetPoint("TOPLEFT", self.grid, "TOPLEFT", 12 + col * (tileW + TILE_GAP), -(12 + row * (TILE_H + TILE_GAP)))
+            b:SetSize(tileW, TILE_H)
+            local info = WData.Info(id)
+            if b.info ~= info or b.shownCategory ~= category then
+                b.info, b.shownCategory = info, category
+                WModels.Show(b.model, info, category)
+            end
+            b.name:SetText(info.setName or info.name or "")
+            local q = WData.Quality(info)
+            if q then
+                local r, g, bl = GetItemQualityColor(q)
+                b.name:SetTextColor(r or 1, g or 1, bl or 1)
+            else
+                T.SetTextColor(b.name, T.c.text)
+            end
+            local tag = ""
+            if info.outfit then
+                tag = info.id == NEW_OUTFIT and "Save your look" or "Right-click: delete"
+            elseif info.setPieces then
+                tag = string.format("%d / %d", info.setCollected or 0, info.setPieces)
+            elseif not info.collected and not info.outfit then
+                tag = info.web and (TRANSMOG_AVAILABLE_ON_WEB and "Web" or "Web store") or (info.bazaar and "Bazaar" or "Not collected")
+            end
+            b.tag:SetText(tag)
+            b.staged = category and WData.Pending(category) == id
+            b.current = category and not b.staged and WData.Current(category) == id
+            b.state:SetText(b.staged and "Picked" or (b.current and "Wearing" or ""))
+            T.SetTextColor(b.state, b.staged and T.c.added or T.c.accentHi)
+            self:PaintTile(b)
+            b:Show()
+        else
+            b.info = nil
+            b:Hide()
+        end
+    end
+    for i = COLS * rows + 1, #self.tiles do
+        self.tiles[i].info = nil
+        self.tiles[i]:Hide()
+    end
+    T.Shown(self.empty, shown == 0)
+    local pages = WData.PageCount()
+    local page = math.floor(self.offset * COLS / WData.PAGE) + 1
+    self.pageText:SetText(pages > 1 and string.format("Page %d of %d  ·  scroll for more", math.min(page, pages), pages) or "")
+end
+
+-- Footer -------------------------------------------------------------------------------------------------------
+
+function WUI:CreateFooter()
+    local footer = T.Panel(self.frame, T.c.surface, T.c.border, 1)
+    footer:SetPoint("BOTTOMLEFT", 4, 4)
+    footer:SetPoint("BOTTOMRIGHT", -4, 4)
+    footer:SetHeight(64)
+    self.footer = footer
+    self.left:SetPoint("BOTTOMLEFT", footer, "TOPLEFT", 8, GAP)
+
+    local label = T.Text(footer, 12, T.c.muted, T.font.head)
+    label:SetPoint("LEFT", 20, 0)
+    label:SetText("CHANGES")
+
+    self.apply = T.Button(footer, 96, 40, "Apply", "primary")
+    self.apply:SetPoint("RIGHT", -20, 0)
+    self.apply:SetScript("OnClick", function() WUI:Apply() end)
+    self.undo = T.Button(footer, 80, 40, "Undo", "secondary")
+    self.undo:SetPoint("RIGHT", self.apply, "LEFT", -8, 0)
+    self.undo:SetScript("OnClick", function() WData.ClearAllPending() WUI:MarkDirty() end)
+    self.undo.tooltipTitle = "Undo"
+    self.undo.tooltipText = "Drop every staged change."
+    self.saveOutfit = T.Button(footer, 130, 40, "Save as outfit", "secondary")
+    self.saveOutfit:SetPoint("RIGHT", self.undo, "LEFT", -8, 0)
+    self.saveOutfit:SetScript("OnClick", function() StaticPopup_Show("CONFIRM_SAVE_APPEARANCE_OUTFIT") end)
+    self.saveOutfit.tooltipTitle = "Save as outfit"
+    self.saveOutfit.tooltipText = "Save your look (with the staged changes) as a named outfit."
+
+    self.reason = T.Text(footer, 11, T.c.removed, T.font.body)
+    self.reason:SetPoint("RIGHT", self.saveOutfit, "LEFT", -16, 0)
+    self.reason:SetJustifyH("RIGHT")
+
+    self.changeArea = CreateFrame("Frame", nil, footer)
+    self.changeArea:SetPoint("LEFT", label, "RIGHT", 16, 0)
+    self.changeArea:SetPoint("RIGHT", self.reason, "LEFT", -16, 0)
+    self.changeArea:SetHeight(26)
+    self.noChanges = T.Text(self.changeArea, 13, T.c.muted, T.font.body)
+    self.noChanges:SetPoint("LEFT")
+    self.noChanges:SetText("Hover a look to try it on  ·  click to pick it  ·  nothing changes until Apply")
+    self.changeChips = {}
+end
+
+function WUI:RenderFooter()
+    local list = WData.PendingList()
+    local x, maxW = 0, math.max(self.changeArea:GetWidth(), 200)
+    local used = 0
+    for _, p in ipairs(list) do
+        used = used + 1
+        local c = self.changeChips[used]
+        if not c then
+            c = T.Chip(self.changeArea, "", 24)
+            c.accent, c.fg = T.c.added, T.c.added
+            self.changeChips[used] = c
+        end
+        local info = WData.Info(p.id)
+        c:SetText2(WData.CategoryName(p.category) .. ": " .. (info.setName or info.name or "look") .. "   x")
+        c:SetOn(false)
+        local category = p.category
+        c:SetScript("OnClick", function() WData.ClearPending(category) WUI:MarkDirty() end)
+        c.tooltipTitle = "Click to drop this change"
+        if x + c:GetWidth() <= maxW then
+            c:ClearAllPoints()
+            c:SetPoint("LEFT", self.changeArea, "LEFT", x, 0)
+            c:Show()
+            x = x + c:GetWidth() + 6
+        else
+            c:Hide()
+        end
+    end
+    for i = used + 1, #self.changeChips do self.changeChips[i]:Hide() end
+    T.Shown(self.noChanges, #list == 0)
+    local has = #list > 0
+    local ok, reason = WData.CanApply()
+    T.SetButtonEnabled(self.apply, has and ok and true or false)
+    T.SetButtonEnabled(self.undo, has)
+    self.reason:SetText((has and not ok and reason) and (_G[reason] or reason) or "")
+end
+
+-- Rendering ------------------------------------------------------------------------------------------------------
+
+function WUI:RenderFilterBar(collected, total)
+    local s = S()
+    local bar = self.bar
+    local width = bar:GetWidth()
+    local maxW = (width > 100 and width or 700) - 12
+    local section = s.section
+    local listed = section ~= "outfits"
+
+    for _, b in ipairs(self.sectionButtons) do b:SetOn(b.key == section) end
+    local canItems, canSpells = WData.CanSee()
+    self.showItems:SetChecked(canItems)
+    self.showSpells:SetChecked(canSpells)
+
+    for _, b in ipairs(self.ownButtons) do b:SetOn(s.own == b.key) T.Shown(b, listed) end
+    self.web:SetOn(s.src.FILTER_AVAILABLE_ON_THE_WEB_STORE)
+    self.bazaar:SetOn(s.src.FILTER_AVAILABLE_ON_THE_ETHEREAL_BAZAAR)
+    T.Shown(self.web, listed)
+    T.Shown(self.bazaar, listed)
+    for _, opt in ipairs(SORTS) do
+        if opt[1] == s.sort then self.sortButton:SetText2("Sort: " .. opt[2]) end
+    end
+    T.Shown(self.sortButton, listed)
+
+    local y = -84
+    -- category chips (slots, illusions, incarnation and cosmetic categories)
+    local cats = SectionCategories(section)
+    local current = self.category
+    local used = 0
+    local chips = {}
+    if #cats > 1 then
+        for _, cat in ipairs(cats) do
+            used = used + 1
+            local c = self.categoryChips[used]
+            if not c then
+                c = T.Chip(bar, "", 26)
+                self.categoryChips[used] = c
+            end
+            c:SetText2(cat.name)
+            c:SetOn(cat.id == current)
+            local id = cat.id
+            c:SetScript("OnClick", function() WUI:SetCategory(section, id) end)
+            chips[#chips + 1] = c
+        end
+        y = ChipRow(bar, chips, 12, y, maxW)
+    end
+    for i = used + 1, #self.categoryChips do self.categoryChips[i]:Hide() end
+
+    -- quality and type chips (items only)
+    local kind = section == "items" and WData.CategoryKind(current) or nil
+    chips = {}
+    for _, c in ipairs(self.qualityChips) do
+        if kind then
+            c:SetOn(s.qual[c.key])
+            chips[#chips + 1] = c
+        else
+            c:Hide()
+        end
+    end
+    if #chips > 0 then y = ChipRow(bar, chips, 12, y, maxW) end
+    used = 0
+    chips = {}
+    if kind and TYPES[kind] then
+        self.typeLabel:SetText(kind == "armor" and "ARMOR TYPE" or "WEAPON TYPE")
+        self.typeLabel:ClearAllPoints()
+        self.typeLabel:SetPoint("TOPLEFT", bar, "TOPLEFT", 14, y - 7)
+        self.typeLabel:Show()
+        for _, opt in ipairs(TYPES[kind]) do
+            used = used + 1
+            local c = self.typeChips[used]
+            if not c then
+                c = T.Chip(bar, "", 26)
+                self.typeChips[used] = c
+            end
+            c:SetText2(opt[2])
+            c:SetOn(s.types[opt[1]])
+            local key = opt[1]
+            c:SetScript("OnClick", function()
+                s.types[key] = not s.types[key] or nil
+                WUI:Requery()
+            end)
+            chips[#chips + 1] = c
+        end
+        y = ChipRow(bar, chips, 110, y, maxW)
+    else
+        self.typeLabel:Hide()
+    end
+    for i = used + 1, #self.typeChips do self.typeChips[i]:Hide() end
+
+    self.result:ClearAllPoints()
+    self.result:SetPoint("TOPLEFT", bar, "TOPLEFT", 14, y - 4)
+    local pages = WData.PageCount()
+    self.result:SetText(pages == 0 and "No looks" or (pages == 1 and "1 page of looks" or (pages .. " pages of looks")))
+    self.collected:ClearAllPoints()
+    self.collected:SetPoint("TOPRIGHT", bar, "TOPRIGHT", -14, y - 4)
+    self.collected:SetText(total and total > 0 and string.format("Collected %d / %d", collected or 0, total) or "")
+    bar:SetHeight(-y + 24)
+end
+
+function WUI:RenderCharacter()
+    for _, b in ipairs(self.slotButtons) do
+        local pending, current = WData.Pending(b.category), WData.Current(b.category)
+        local info = (pending or current) and WData.Info(pending or current)
+        local icon = info and info.displayID and info.displayType == "APPEARANCE_DISPLAY_TYPE_ITEM" and GetItemIcon(info.displayID)
+        if not icon then
+            local _, catIcon = C_AppearanceCollection.GetCategoryInfo(b.category)
+            icon = catIcon
+        end
+        b.icon:SetTexture(icon or "Interface\\Icons\\INV_Misc_QuestionMark")
+        b.icon:SetDesaturated(not (pending or current))
+        local selected = S().section == "items" and self.category == b.category
+        local border = (pending and T.c.added) or (selected and T.c.accent) or T.c.border2
+        T.Paint(b, selected and T.c.selection or T.c.window, border, 2)
+    end
+    local h = self.hover
+    if h then
+        self.mode:SetText("TRYING ON")
+        T.SetTextColor(self.mode, T.c.added)
+        self.lookName:SetText(h.setName or h.name or "")
+    elseif WData.HasPending() then
+        self.mode:SetText("YOUR NEW LOOK")
+        T.SetTextColor(self.mode, T.c.accentHi)
+        self.lookName:SetText("Apply to keep it, Undo to drop it")
+    else
+        self.mode:SetText("YOUR LOOK")
+        T.SetTextColor(self.mode, T.c.muted)
+        self.lookName:SetText(WData.CurrentOutfit() or "")
+    end
+    WModels.ShowCharacter(self.model, h)
+end
+
+-- Runs the client query for the current section, category and filters, then redraws.
+function WUI:Requery()
+    if not (self.frame and self.frame:IsShown()) then return end
+    if not WData.IsAvailable() then return end
+    local s = S()
+    if self.search:GetText() ~= s.search then self.search:SetText(s.search) end
+    local section = s.section
+    local category = CurrentCategory()
+    self.category = category
+    local filter = {}
+    if s.own == "yes" then filter.FILTER_COLLECTED = true elseif s.own == "no" then filter.FILTER_UNCOLLECTED = true end
+    for k in pairs(s.src) do filter[k] = true end
+    local kind = section == "items" and WData.CategoryKind(category) or nil
+    if kind then
+        for k in pairs(s.qual) do filter[k] = true end
+        for _, opt in ipairs(TYPES[kind] or {}) do
+            if s.types[opt[1]] then filter[opt[1]] = true end
+        end
+    end
+    if section == "outfits" then filter = {} end
+    local collected, total = 0, 0
+    if category then
+        collected, total = WData.Query(category, section == "outfits" and "" or s.search, filter, { [s.sort] = true })
+    end
+    self.counts = { collected, total }
+    self.offset = 0
+    for _, b in ipairs(self.tiles) do b.info = nil end
+    self:Refresh()
+end
+
+function WUI:Refresh()
+    if not (self.frame and self.frame:IsShown()) then return end
+    local counts = self.counts or {}
+    self:RenderFilterBar(counts[1], counts[2])
+    self:FillGrid()
+    self:RenderCharacter()
+    self:RenderFooter()
+end
+
+function WUI:MarkDirty()
+    if self.frame and self.frame:IsShown() then self.dirty = true end
+end
+
+-- Actions --------------------------------------------------------------------------------------------------------
+
+function WUI:SetSection(key)
+    S().section = key
+    self.hover = nil
+    self:Requery()
+end
+
+function WUI:SetCategory(section, categoryID)
+    local s = S()
+    s.section = section
+    s.category[section] = categoryID
+    wipe(s.types) -- armor and weapon types differ per slot
+    self.hover = nil
+    self:Requery()
+end
+
+function WUI:Hover(info)
+    self.hover = info
+    self:RenderCharacter()
+end
+
+function WUI:Pick(info, mouse)
+    local s = S()
+    if s.section == "outfits" then
+        if info.id == NEW_OUTFIT then
+            StaticPopup_Show("CONFIRM_SAVE_APPEARANCE_OUTFIT")
+        elseif mouse == "RightButton" then
+            -- the game's own confirmation; it deletes the outfit on accept
+            StaticPopup_Show("CONFIRM_DELETE_APPEARANCE_OUTFIT", info.id, nil, info.id)
+        else
+            WData.WearOutfit(info.id)
+        end
+        self:MarkDirty()
+        return
+    end
+    local category = self.category
+    if not category then return end
+    if WData.Pending(category) == info.id then
+        WData.ClearPending(category)
+    else
+        local ok, reason = WData.CanSet(category, info.id)
+        if not ok then
+            UIErrorsFrame:AddMessage((reason and _G[reason]) or "You can try this look on, but you haven't collected it yet.", 1, 0.3, 0.3)
+            return
+        end
+        WData.SetPending(category, info.id)
+    end
+    self:MarkDirty()
+end
+
+function WUI:Apply()
+    if InCombatLockdown() then
+        UIErrorsFrame:AddMessage("You cannot change your look in combat.", 1, 0.3, 0.3)
+        return
+    end
+    WData.Apply()
+    self:MarkDirty()
+end
+
+function WUI.Show() ns.UI:Show("wardrobe") end
+function WUI.Toggle() ns.UI:ToggleTab("wardrobe") end

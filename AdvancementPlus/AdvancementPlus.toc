@@ -25,3 +25,5 @@ Ui\Frame.lua
 Ui\Vanity\List.lua
 Ui\Vanity\Preview.lua
 Ui\Vanity\Frame.lua
+Ui\Wardrobe\Models.lua
+Ui\Wardrobe\Frame.lua
