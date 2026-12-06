@@ -3,7 +3,8 @@
 --   right: section tabs, category chips, visible filters (collected, quality, armor or weapon type), sort, search,
 --   and a scrolling grid of small models (7 per row), each wearing one appearance;
 --   bottom: staged changes, Save as outfit, Undo, Apply.
--- Hover a tile: your character tries it on. Click: it is staged (collected looks only). Nothing changes until Apply.
+-- Click a tile (like the game's own Wardrobe): your character shows it; a collected look is staged at the same time,
+-- an uncollected one is a preview only and a note says so on top of the model viewer. Nothing changes until Apply.
 local _, ns = ...
 local T = ns.Theme
 local WData = ns.WardrobeData
@@ -105,6 +106,7 @@ function WUI:Create(window)
     for _, event in ipairs({ "PENDING_APPEARANCE_CHANGED", "APPLY_PENDING_APPEARANCE_RESULT", "APPEARANCE_COLLECTED",
         "APPEARANCE_UNCOLLECTED", "PLAYER_EQUIPMENT_CHANGED" }) do
         ns.On(event, function() WUI:MarkDirty() end)
+        ns.OnCustom(event, function() WUI:MarkDirty() end) -- in case the client sends it as a custom event
     end
     return f
 end
@@ -217,6 +219,19 @@ function WUI:CreateCharacter()
     self.model = model
     self.mode = T.Text(stage, 10, T.c.muted, T.font.bold)
     self.mode:SetPoint("TOPLEFT", 10, -8)
+    -- messages about the look shown (e.g. "not collected") sit on top of the model viewer, not across the screen
+    local note = CreateFrame("Frame", nil, stage)
+    note:SetPoint("TOPLEFT", 6, -24)
+    note:SetPoint("TOPRIGHT", -6, -24)
+    note:SetHeight(34)
+    note:SetFrameLevel(model:GetFrameLevel() + 2)
+    T.Paint(note, T.c.dangerBg, T.c.dangerBorder, "round")
+    note.text = T.Text(note, 11, T.c.danger, T.font.bold)
+    note.text:SetPoint("LEFT", 8, 0)
+    note.text:SetPoint("RIGHT", -8, 0)
+    note.text:SetJustifyH("CENTER")
+    note:Hide()
+    self.note = note
     self.lookName = T.Text(stage, 12, T.c.text, T.font.bold)
     self.lookName:SetPoint("BOTTOM", 0, 22)
     self.lookName:SetWidth(LEFT_W - 160)
@@ -391,12 +406,12 @@ local function Tile(parent)
     b:SetScript("OnEnter", function(btn)
         btn.hover = true
         WUI:PaintTile(btn)
-        if btn.info then WUI:Hover(btn.info) end
+        if btn.info then WUI:TileTooltip(btn) end
     end)
     b:SetScript("OnLeave", function(btn)
         btn.hover = false
         WUI:PaintTile(btn)
-        WUI:Hover(nil)
+        GameTooltip:Hide()
     end)
     b:SetScript("OnClick", function(btn, mouse) if btn.info then WUI:Pick(btn.info, mouse) end end)
     return b
@@ -409,7 +424,7 @@ function WUI.PaintTile(_, b)
     if b.staged then border = T.c.added elseif b.current then border = T.c.accent elseif b.hover then border = T.c.accentHi end
     local collected = info.collected or info.outfit
     T.Paint(b, b.staged and T.c.addedBg or (collected and T.c.window or T.c.deep), border, 2)
-    -- hovering an uncollected look lifts the veil, so you can still see it clearly while trying it on
+    -- hovering an uncollected look lifts the veil, so it can be seen clearly before clicking
     T.Shown(b.veil, not collected and not b.hover)
     b:SetAlpha(1)
 end
@@ -424,7 +439,7 @@ function WUI:Geometry()
 end
 
 function WUI:Scroll(rows)
-    local total = WData.PageCount() * WData.PAGE
+    local total = WData.ResultCount()
     local _, visibleRows = self:Geometry()
     local maxOffset = math.max(0, math.ceil(total / COLS) - visibleRows)
     self.offset = math.max(0, math.min(maxOffset, self.offset + rows))
@@ -527,7 +542,11 @@ function WUI:CreateFooter()
     self.apply:SetScript("OnClick", function() WUI:Apply() end)
     self.undo = T.Button(footer, 80, 40, "Undo", "secondary")
     self.undo:SetPoint("RIGHT", self.apply, "LEFT", -8, 0)
-    self.undo:SetScript("OnClick", function() WData.ClearAllPending() WUI:MarkDirty() end)
+    self.undo:SetScript("OnClick", function()
+        WData.ClearAllPending()
+        WUI:ClearPreview()
+        WUI:MarkDirty()
+    end)
     self.undo.tooltipTitle = "Undo"
     self.undo.tooltipText = "Drop every staged change."
     self.saveOutfit = T.Button(footer, 130, 40, "Save as outfit", "secondary")
@@ -546,7 +565,7 @@ function WUI:CreateFooter()
     self.changeArea:SetHeight(26)
     self.noChanges = T.Text(self.changeArea, 13, T.c.muted, T.font.body)
     self.noChanges:SetPoint("LEFT")
-    self.noChanges:SetText("Hover a look to try it on  ·  click to pick it  ·  nothing changes until Apply")
+    self.noChanges:SetText("Click a look to show it on your character and pick it  ·  nothing changes until Apply")
     self.changeChips = {}
 end
 
@@ -700,7 +719,7 @@ function WUI:RenderCharacter()
         local border = (pending and T.c.added) or (selected and T.c.accent) or T.c.border2
         T.Paint(b, selected and T.c.selection or T.c.window, border, 2)
     end
-    local h = self.hover
+    local h = self.preview
     -- same first-frame guard as the grid: no character until its frame has a real size
     if self.model:GetWidth() < 50 or self.model:GetHeight() < 50 then
         self.model:Hide()
@@ -709,7 +728,7 @@ function WUI:RenderCharacter()
     end
     self.model:Show()
     if h then
-        self.mode:SetText("TRYING ON")
+        self.mode:SetText("PREVIEW")
         T.SetTextColor(self.mode, T.c.added)
         self.lookName:SetText(h.setName or h.name or "")
     elseif WData.HasPending() then
@@ -722,6 +741,12 @@ function WUI:RenderCharacter()
         self.lookName:SetText(WData.CurrentOutfit() or "")
     end
     WModels.ShowCharacter(self.model, h)
+    if self.noteText then
+        self.note.text:SetText(self.noteText)
+        self.note:Show()
+    else
+        self.note:Hide()
+    end
 end
 
 -- Runs the client query for the current section, category and filters, then redraws.
@@ -790,7 +815,7 @@ end
 
 function WUI:SetSection(key)
     S().section = key
-    self.hover = nil
+    self:ClearPreview()
     self:Requery()
 end
 
@@ -799,13 +824,33 @@ function WUI:SetCategory(section, categoryID)
     s.section = section
     s.category[section] = categoryID
     wipe(s.types) -- armor and weapon types differ per slot
-    self.hover = nil
+    self:ClearPreview()
     self:Requery()
 end
 
-function WUI:Hover(info)
-    self.hover = info
+-- What the character shows besides your look and the staged changes: a clicked look you cannot stage (preview).
+function WUI:ClearPreview()
+    self.preview, self.noteText = nil, nil
+end
+
+function WUI:ShowPreview(info, note)
+    self.preview, self.noteText = info, note
     self:RenderCharacter()
+end
+
+function WUI.TileTooltip(_, b)
+    local info = b.info
+    GameTooltip:SetOwner(b, "ANCHOR_RIGHT")
+    GameTooltip:SetText(info.setName or info.name or "", 1, 1, 1)
+    if info.outfit then
+        GameTooltip:AddLine(info.id == NEW_OUTFIT and "Click: save your look as an outfit"
+            or "Click: wear this outfit  ·  right-click: delete", T.c.muted[1], T.c.muted[2], T.c.muted[3])
+    elseif info.collected then
+        GameTooltip:AddLine("Click: show it on your character and pick it", T.c.muted[1], T.c.muted[2], T.c.muted[3])
+    else
+        GameTooltip:AddLine("Not collected  ·  click to preview it on your character", T.c.muted[1], T.c.muted[2], T.c.muted[3])
+    end
+    GameTooltip:Show()
 end
 
 function WUI:Pick(info, mouse)
@@ -826,13 +871,19 @@ function WUI:Pick(info, mouse)
     if not category then return end
     if WData.Pending(category) == info.id then
         WData.ClearPending(category)
+        self:ClearPreview()
     else
         local ok, reason = WData.CanSet(category, info.id)
-        if not ok then
-            UIErrorsFrame:AddMessage((reason and _G[reason]) or "You can try this look on, but you haven't collected it yet.", 1, 0.3, 0.3)
-            return
+        if ok then
+            WData.SetPending(category, info.id)
+            self:ClearPreview()
+        else
+            -- shown on the character as a preview; the note explains why it cannot be picked
+            local text = (reason == "APPLY_APPEARANCES_NOT_COLLECTED" or not reason)
+                and "Not collected yet  ·  preview only"
+                or (_G[reason] or reason)
+            self:ShowPreview(info, text)
         end
-        WData.SetPending(category, info.id)
     end
     self:MarkDirty()
 end

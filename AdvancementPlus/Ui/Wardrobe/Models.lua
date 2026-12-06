@@ -146,7 +146,7 @@ function WModels.Show(model, info, categoryID)
     end
 end
 
--- The big character: your current look (as the game renders you), the staged changes, and what is being hovered.
+-- The big character: your current look (as the game renders you), the staged changes, and a clicked preview.
 function WModels.ShowCharacter(model, hover)
     model.token = {}
     model:SetUnit("player")
