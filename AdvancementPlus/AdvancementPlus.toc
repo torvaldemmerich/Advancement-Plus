@@ -13,6 +13,7 @@ Share.lua
 Search.lua
 Slots.lua
 Vanity\Data.lua
+Wardrobe\Data.lua
 Ui\Node.lua
 Ui\Tree.lua
 Ui\Footer.lua

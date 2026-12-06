@@ -14,6 +14,7 @@ read_globals = {
     "UnitName", "GetRealmName", "WorldFrame", "strfind", "GetUnitSpeed", "ERR_CHANGE_SPEC_MOVING",
     "C_VanityCollection", "wipe", "C_Hook", "BreakUpLargeNumbers", "bit", "Item", "GetItemQualityColor", "GetItemInfo",
     "ItemData", "GetCursorPosition", "GetAuctionItemSubClasses", "TryCacheItem", "date", "GetTime",
+    "C_Appearance", "C_AppearanceCollection", "C_AppearanceOutfit", "AppearanceUtil",
     "Const", "Enum", "Collections", "IsCustomClass", "Internal_CopyToClipboard", "LineMixin", "Mixin",
     "Vector2D", "CreateVector2D", "CreateFrame", "UIParent", "GameTooltip", "DEFAULT_CHAT_FRAME", "UIErrorsFrame",
     "UnitClass", "UnitLevel", "GetItemCount", "GetSpellInfo", "GetSpellLink", "GetCoinTextureString",

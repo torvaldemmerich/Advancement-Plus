@@ -79,6 +79,7 @@ local function ShowHelp()
     ns.Print("/adv replace on|off - open this window with the Talents key instead of the default one")
     ns.Print("/adv vanity - open the Vanity collection")
     ns.Print("/adv vanitydump - save the raw Vanity data for troubleshooting (/adv vanitydump clear removes it)")
+    ns.Print("/adv wardrobedump - save the raw Wardrobe data for troubleshooting (/adv wardrobedump clear removes it)")
     ns.Print("/adv classic - open the default Character Advancement window")
     ns.Print("/adv debug - print what the addon reads from the game")
 end
@@ -119,6 +120,19 @@ SlashCmdList.COAPLANNER = function(msg)
             if dump then
                 ns.Print(string.format("Vanity dump saved: %d items, %d fields. Type /reload to write it to disk.",
                     dump.count, #dump.fields))
+            else
+                ns.Print(err)
+            end
+        end
+    elseif command == "wardrobedump" then
+        if arg == "clear" then
+            ns.db.wardrobeDump = nil
+            ns.Print("Wardrobe dump removed from the saved settings.")
+        else
+            local dump, err = ns.WardrobeData.Dump()
+            if dump then
+                ns.Print(string.format("Wardrobe dump saved: %d categories, %d appearances. Type /reload to write it to disk.",
+                    #dump.categories, dump.count))
             else
                 ns.Print(err)
             end
