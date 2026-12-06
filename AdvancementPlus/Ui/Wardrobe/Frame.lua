@@ -30,8 +30,7 @@ local TYPES = {
 local QUALITY = { { "FILTER_ITEM_QUALITY_UNCOMMON", 2 }, { "FILTER_ITEM_QUALITY_RARE", 3 }, { "FILTER_ITEM_QUALITY_EPIC", 4 },
     { "FILTER_ITEM_QUALITY_LEGENDARY", 5 }, { "FILTER_ITEM_QUALITY_HEIRLOOM", 7 } }
 local SORTS = { { "SORT_ALPHABETICAL_ASC", "Name A–Z" }, { "SORT_ALPHABETICAL_DESC", "Name Z–A" },
-    { "SORT_RECENTLY_COLLECTED_DESC", "Newest first" }, { "SORT_RECENTLY_COLLECTED_ASC", "Oldest first" },
-    { "SORT_ID_ASC", "Appearance ID" } }
+    { "SORT_RECENTLY_COLLECTED_DESC", "Newest first" }, { "SORT_RECENTLY_COLLECTED_ASC", "Oldest first" } }
 -- The outfit list starts with the game's own "New Outfit" entry: clicking it saves the current look.
 local NEW_OUTFIT = "New Outfit"
 -- Slot buttons around the character (item category ids: 1 head ... 14 off hand; 15 / 16 illusions).
@@ -47,7 +46,9 @@ local function S()
     s.own = s.own or "all"
     s.src = nil -- the availability filters were removed
     s.qual, s.types = s.qual or {}, s.types or {}
-    s.sort = s.sort or "SORT_ALPHABETICAL_ASC" -- DEFAULT_SORT
+    if not s.sort or s.sort == "SORT_ID_ASC" or s.sort == "SORT_ID_DESC" then
+        s.sort = "SORT_ALPHABETICAL_ASC" -- DEFAULT_SORT (the appearance-id sort was removed)
+    end
     s.search = s.search or ""
     return s
 end
@@ -272,15 +273,42 @@ function WUI:CreateFilterBar()
     bar:SetPoint("TOPRIGHT")
     self.bar = bar
 
+    -- Sort: a drop-down with the choices (the game's appearance-id sort is left out)
     self.sortButton = T.Chip(bar, "Sort", 30)
     self.sortButton:SetPoint("TOPRIGHT", -12, -10)
-    self.sortButton:SetScript("OnClick", function()
-        local s = S()
-        for i, opt in ipairs(SORTS) do
-            if opt[1] == s.sort then s.sort = SORTS[i % #SORTS + 1][1] break end
-        end
-        WUI:Requery()
-    end)
+    self.sortArrow = self.sortButton:CreateTexture(nil, "OVERLAY")
+    self.sortArrow:SetSize(12, 12)
+    self.sortArrow:SetTexture("Interface\\ChatFrame\\ChatFrameExpandArrow")
+    self.sortArrow:SetTexCoord(0, 1, 1, 1, 0, 0, 1, 0) -- points down
+    self.sortButton:SetScript("OnClick", function() WUI:ToggleSortMenu() end)
+
+    local menu = T.Popover(self.frame, 170)
+    menu.rows = {}
+    for i, opt in ipairs(SORTS) do
+        local row = CreateFrame("Button", nil, menu)
+        row:SetHeight(26)
+        row:SetPoint("TOPLEFT", 6, -6 - (i - 1) * 28)
+        row:SetPoint("TOPRIGHT", -6, -6 - (i - 1) * 28)
+        row.check = T.Rect(row, T.c.accent, "ARTWORK")
+        row.check:SetSize(6, 6)
+        row.check:SetPoint("LEFT", 8, 0)
+        row.text = T.Text(row, 12, T.c.text, T.font.body)
+        row.text:SetPoint("LEFT", 22, 0)
+        row.text:SetText(opt[2])
+        row.key = opt[1]
+        row:SetScript("OnEnter", function(r) T.Paint(r, T.c.border2, T.c.border2, "round") end)
+        row:SetScript("OnLeave", function(r) WUI:PaintSortRow(r) end)
+        row:SetScript("OnClick", function()
+            S().sort = opt[1]
+            menu:Hide()
+            WUI:Requery()
+        end)
+        menu.rows[i] = row
+    end
+    menu:SetHeight(12 + #SORTS * 28)
+    self.sortMenu = menu
+    self.frame:HookScript("OnHide", function() menu:Hide() end)
+
     local search = T.EditBox(bar, 200, 30, "Search")
     search:SetPoint("TOPLEFT", 12, -10)
     search:SetPoint("RIGHT", self.sortButton, "LEFT", -10, 0)
@@ -669,9 +697,15 @@ function WUI:RenderFilterBar(collected, total)
 
     for _, b in ipairs(self.ownButtons) do b:SetOn(s.own == b.key) T.Shown(b, listed) end
     for _, opt in ipairs(SORTS) do
-        if opt[1] == s.sort then self.sortButton:SetText2("Sort: " .. opt[2]) end
+        if opt[1] == s.sort then
+            self.sortButton:SetText2("Sort: " .. opt[2])
+            self.sortButton:SetWidth(self.sortButton:GetWidth() + 16) -- room for the arrow
+        end
     end
     T.Shown(self.sortButton, listed)
+    self.sortArrow:ClearAllPoints()
+    self.sortArrow:SetPoint("RIGHT", self.sortButton, "RIGHT", -8, 0)
+    if not listed then self.sortMenu:Hide() end
 
     local y = -84
     -- category chips (slots, illusions, incarnation and cosmetic categories)
@@ -850,6 +884,25 @@ local DEFAULT_SORT = "SORT_ALPHABETICAL_ASC"
 function WUI.HasFilters()
     local s = S()
     return s.own ~= "all" or next(s.qual) ~= nil or next(s.types) ~= nil or s.search ~= "" or s.sort ~= DEFAULT_SORT
+end
+
+function WUI.PaintSortRow(_, row)
+    local on = S().sort == row.key
+    T.Paint(row, on and T.c.selection or T.c.card, on and T.c.selection or T.c.card, "round")
+    T.Shown(row.check, on)
+    T.SetTextColor(row.text, on and T.c.bright or T.c.text)
+end
+
+function WUI:ToggleSortMenu()
+    local menu = self.sortMenu
+    if menu:IsShown() then
+        menu:Hide()
+        return
+    end
+    menu:ClearAllPoints()
+    menu:SetPoint("TOPRIGHT", self.sortButton, "BOTTOMRIGHT", 0, -4)
+    for _, row in ipairs(menu.rows) do self:PaintSortRow(row) end
+    menu:Show()
 end
 
 -- Back to the fresh-login state; the section and slot you are looking at stay.
