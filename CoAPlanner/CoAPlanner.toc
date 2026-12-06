@@ -11,10 +11,12 @@ Api.lua
 State.lua
 Share.lua
 Search.lua
+Slots.lua
 Ui\Node.lua
 Ui\Tree.lua
 Ui\Footer.lua
 Ui\SpecView.lua
 Ui\SharePopup.lua
 Ui\Toolbar.lua
+Ui\SlotsMenu.lua
 Ui\Frame.lua
