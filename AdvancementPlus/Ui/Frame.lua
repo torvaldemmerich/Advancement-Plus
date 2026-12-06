@@ -381,6 +381,39 @@ function UI:CreateTabs()
         b:SetScript("OnClick", function() UI:SetTab(t[1]) end)
         self.tabs[i] = b
     end
+
+    -- While the Talents key still opens the default window: a check box to switch it (same as /adv replace on).
+    -- It stays for the rest of the session once used, so it can be unticked again.
+    local replace = T.Check(self.frame, "Open Advancement Plus with the Talents key (N)")
+    replace:SetPoint("TOPRIGHT", self.frame, "BOTTOMRIGHT", -16, -8)
+    replace.onChange = function(on) UI:SetReplaceDefault(on) end
+    replace:SetScript("OnEnter", function(b)
+        GameTooltip:SetOwner(b, "ANCHOR_TOP")
+        GameTooltip:SetText("Talents key", 1, 1, 1)
+        GameTooltip:AddLine("Ticked: N opens this window. Unticked: N opens the default Character Advancement window. "
+            .. "/adv replace on|off does the same.", nil, nil, nil, true)
+        GameTooltip:Show()
+    end)
+    replace:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    self.replaceCheck = replace
+    self:UpdateReplaceCheck()
+end
+
+function UI:UpdateReplaceCheck()
+    local check = self.replaceCheck
+    if not check then return end
+    local on = ns.db and ns.db.replaceDefault
+    check:SetChecked(on)
+    T.Shown(check, not on or self.replaceCheckUsed)
+end
+
+-- One place for every way of switching (check box, welcome dialog, /adv replace).
+function UI:SetReplaceDefault(on)
+    ns.db.replaceDefault = on and true or false
+    ns.db.replaceAsked = true
+    self.replaceCheckUsed = true
+    UI:UpdateReplaceDefault()
+    self:UpdateReplaceCheck()
 end
 
 function UI:SetTab(tab)
@@ -574,23 +607,21 @@ function UI.UpdateReplaceDefault()
     end
 end
 
--- First login with the addon: while "replace" is off and unanswered, offer it once.
+-- First login with the addon: while "replace" is off, offer it once. It counts as asked as soon as it shows, so
+-- "Keep the default" (or the dialog being pushed away) never brings it back; the check box under the window stays.
 StaticPopupDialogs["ADVANCEMENTPLUS_WELCOME"] = {
     text = "Welcome to |cff35eebbAdvancement Plus|r!\n\nOpen it with your Talents key (N) instead of the default "
         .. "Character Advancement window?\n\nYou can change this any time with /adv replace on or off, "
         .. "and /adv always opens it.",
     button1 = "Use Advancement Plus",
     button2 = "Keep the default",
+    OnShow = function() ns.db.replaceAsked = true end,
     OnAccept = function()
-        ns.db.replaceDefault, ns.db.replaceAsked = true, true
-        UI:UpdateReplaceDefault()
+        UI:SetReplaceDefault(true)
         ns.Print("Your Talents key now opens Advancement Plus. /adv replace off switches back.")
     end,
-    OnCancel = function(_, _, reason)
-        if reason == "clicked" then -- not when another popup pushed it away; ask again next login then
-            ns.db.replaceAsked = true
-            ns.Print("Keeping the default window. Type /adv to open Advancement Plus, /adv replace on to switch.")
-        end
+    OnCancel = function()
+        ns.Print("Keeping the default window. Type /adv to open Advancement Plus; the check box under it switches the Talents key.")
     end,
     timeout = 0,
     whileDead = true,

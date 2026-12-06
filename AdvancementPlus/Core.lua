@@ -104,8 +104,7 @@ SlashCmdList.COAPLANNER = function(msg)
         end
     elseif command == "replace" then
         if arg == "on" or arg == "off" then
-            ns.db.replaceDefault = (arg == "on")
-            ns.UI:UpdateReplaceDefault()
+            ns.UI:SetReplaceDefault(arg == "on")
             ns.Print("Talents key opens " .. (ns.db.replaceDefault and "this window." or "the default window."))
         else
             ns.Print("Usage: /adv replace on|off")
