@@ -1,10 +1,11 @@
--- Theme: palette (user's Omarchy theme), fonts and small widget factories.
+-- Theme: palette, fonts and widget factories. Look: "Arcane" (thin accent frames, top-lit gradient panels, embossed
+-- buttons, Cinzel for titles and main actions) in the "Night Mint" palette (neutral near-black, one mint accent).
 local _, ns = ...
 local T = {}
 ns.Theme = T
 
-local function hex(h)
-    return { tonumber(h:sub(1, 2), 16) / 255, tonumber(h:sub(3, 4), 16) / 255, tonumber(h:sub(5, 6), 16) / 255 }
+local function hex(h, a)
+    return { tonumber(h:sub(1, 2), 16) / 255, tonumber(h:sub(3, 4), 16) / 255, tonumber(h:sub(5, 6), 16) / 255, a }
 end
 
 local function lighten(c, f)
@@ -14,38 +15,47 @@ end
 local function darken(c, f)
     return { c[1] * (1 - f), c[2] * (1 - f), c[3] * (1 - f) }
 end
-T.lighten, T.darken = lighten, darken
 
+-- a mixed with b by f (0 = a, 1 = b); keeps colours solid where translucency is not wanted
+local function mix(a, b, f)
+    return { a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f, a[3] + (b[3] - a[3]) * f }
+end
+T.lighten, T.darken, T.mix = lighten, darken, mix
+
+local ACCENT = hex("0cd29d")     -- mint
+local SURFACE = hex("19191b")
 T.c = {
-    -- surfaces
-    window   = hex("090b18"),   -- dark_background
-    surface  = hex("0d1020"),   -- background
-    card     = hex("1e2338"),   -- lighter_background
-    deep     = hex("05060f"),   -- darker_background
-    border   = hex("1e2338"),
-    border2  = hex("2c3350"),
+    -- surfaces (neutral, no tint, so the accent stands out)
+    window   = hex("111111"),
+    surface  = SURFACE,
+    card     = hex("242427"),
+    deep     = hex("0c0c0d"),
+    -- frames: the accent, faint (a 4th value is the alpha)
+    border   = hex("0cd29d", 0.20),
+    border2  = hex("0cd29d", 0.38),
     -- text
-    text     = hex("dde4f5"),   -- foreground
-    light    = hex("bfc8de"),   -- light_foreground
-    muted    = hex("78859f"),   -- dark_foreground
+    text     = hex("f3f4f5"),
+    light    = hex("c7cacd"),
+    muted    = hex("8c9197"),
     bright   = hex("ffffff"),
     -- accent
-    accent   = hex("8b75d9"),
-    accentHi = hex("a594e6"),
-    selection = hex("302954"),
-    -- node states
-    learned  = hex("8b75d9"), learnedBg = hex("1f1a3a"),
-    available = hex("4fd6a8"), availableBg = hex("0f241f"),
-    added    = hex("6fe9f5"), addedBg = hex("0e2730"),
-    removed  = hex("e8566b"), removedBg = hex("2e1219"),
-    locked   = hex("2a3048"), lockedFg = hex("5c6486"),
+    accent   = ACCENT,
+    accentHi = hex("35eebb"),
+    accentDeep = hex("08a67b"),
+    selection = mix(SURFACE, ACCENT, 0.16),
+    -- talent node states: learned = mint, can learn = light, staged add = gold, staged remove = red
+    learned  = ACCENT, learnedBg = mix(SURFACE, ACCENT, 0.14),
+    available = hex("c7cacd"), availableBg = hex("1e1e21"),
+    added    = hex("ffcf5c"), addedBg = mix(SURFACE, hex("ffcf5c"), 0.14),
+    removed  = hex("ff5c6c"), removedBg = mix(SURFACE, hex("ff5c6c"), 0.14),
+    locked   = hex("2a2a2e"), lockedFg = hex("5d6167"),
     -- misc
-    line     = hex("1e2338"),
-    lineOn   = hex("7a66c9"),
-    gate     = hex("e08b72"),   -- orange
-    rune     = hex("dfe08a"),   -- yellow
-    danger   = hex("ff7a8d"), dangerBg = hex("2a1119"), dangerBorder = hex("5a2430"),
-    good     = hex("74e8c1"),
+    line     = hex("2a2a2e"),
+    lineOn   = hex("08a67b"),
+    gate     = hex("ff9f5c"),
+    rune     = hex("ffcf5c"),
+    danger   = hex("ff5c6c"), dangerBg = mix(SURFACE, hex("ff5c6c"), 0.12), dangerBorder = hex("ff5c6c", 0.45),
+    good     = hex("35eebb"),
 }
 
 -- Role aliases used across the UI.
@@ -89,24 +99,49 @@ T.size = {
 
 T.WHITE = "Interface\\Buttons\\WHITE8X8"
 
--- Square 1px / 2px borders (nodes, chips) and soft rounded borders (panels, buttons).
+-- Crisp 1px / 2px frames. "round" (the name is kept for the callers) is the Arcane panel: a thin accent frame and a
+-- top-lit vertical gradient over the fill.
 local SQUARE1 = { bgFile = T.WHITE, edgeFile = T.WHITE, edgeSize = 1, insets = { left = 1, right = 1, top = 1, bottom = 1 } }
 local SQUARE2 = { bgFile = T.WHITE, edgeFile = T.WHITE, edgeSize = 2, insets = { left = 2, right = 2, top = 2, bottom = 2 } }
-local ROUND = {
-    bgFile = T.WHITE, edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", edgeSize = 12,
-    insets = { left = 3, right = 3, top = 3, bottom = 3 },
-}
 
--- kind: nil/1 = square 1px, 2 = square 2px, "round" = rounded.
+local function Gradient(frame)
+    local g = frame.panelGradient
+    if not g then
+        g = frame:CreateTexture(nil, "BACKGROUND")
+        g:SetPoint("TOPLEFT", 1, -1)
+        g:SetPoint("BOTTOMRIGHT", -1, 1)
+        g:SetTexture(T.WHITE)
+        frame.panelGradient = g
+        local hl = frame:CreateTexture(nil, "BORDER") -- a hairline of light along the top edge
+        hl:SetPoint("TOPLEFT", 1, -1)
+        hl:SetPoint("TOPRIGHT", -1, -1)
+        hl:SetHeight(1)
+        hl:SetTexture(1, 1, 1, 0.05)
+        frame.panelHighlight = hl
+    end
+    return g
+end
+
+-- kind: nil/1 = 1px frame, 2 = 2px frame, "round" = Arcane panel (frame + gradient). Colours may carry an alpha.
 function T.Paint(frame, bg, border, kind)
-    local backdrop = (kind == "round" and ROUND) or ((kind == 2 or kind == true) and SQUARE2) or SQUARE1
+    local panel = kind == "round"
+    local backdrop = ((kind == 2 or kind == true) and SQUARE2) or SQUARE1
     if frame.backdropKind ~= backdrop then
         frame:SetBackdrop(backdrop)
         frame.backdropKind = backdrop
     end
-    frame:SetBackdropColor(bg[1], bg[2], bg[3], 1)
+    frame:SetBackdropColor(bg[1], bg[2], bg[3], bg[4] or 1)
     local b = border or bg
-    frame:SetBackdropBorderColor(b[1], b[2], b[3], 1)
+    frame:SetBackdropBorderColor(b[1], b[2], b[3], b[4] or 1)
+    if panel and not frame.sheen then
+        local top = lighten(bg, 0.05)
+        Gradient(frame):SetGradientAlpha("VERTICAL", bg[1], bg[2], bg[3], 1, top[1], top[2], top[3], 1)
+        frame.panelGradient:Show()
+        frame.panelHighlight:Show()
+    elseif frame.panelGradient then
+        frame.panelGradient:Hide()
+        frame.panelHighlight:Hide()
+    end
 end
 
 function T.Panel(parent, bg, border, kind)
@@ -134,33 +169,38 @@ end
 
 function T.Rect(parent, color, layer)
     local tex = parent:CreateTexture(nil, layer or "ARTWORK")
-    tex:SetTexture(color[1], color[2], color[3], 1)
+    tex:SetTexture(color[1], color[2], color[3], color[4] or 1)
     return tex
 end
 
 -- Vertical sheen inside a rounded frame: lighter at the top, base colour at the bottom.
 function T.Sheen(frame)
     local tex = frame:CreateTexture(nil, "BORDER")
-    tex:SetPoint("TOPLEFT", 3, -3)
-    tex:SetPoint("BOTTOMRIGHT", -3, 3)
+    tex:SetPoint("TOPLEFT", 1, -1)
+    tex:SetPoint("BOTTOMRIGHT", -1, 1)
     tex:SetTexture(T.WHITE)
     frame.sheen = tex
     return tex
 end
 
-function T.SetSheen(frame, base, amount)
-    local top = lighten(base, amount or 0.10)
+-- base at the bottom; top is a colour or an amount to lighten base by.
+function T.SetSheen(frame, base, top)
+    if type(top) ~= "table" then top = lighten(base, top or 0.10) end
     frame.sheen:SetGradientAlpha("VERTICAL", base[1], base[2], base[3], 1, top[1], top[2], top[3], 1)
 end
 
 -- Buttons ---------------------------------------------------------------------
--- primary: filled accent. accent: tinted accent outline. secondary: neutral. danger: red tint.
+-- primary: embossed mint (gradient, dark edge, dark Cinzel label). accent: mint-tinted. secondary: neutral raised.
+-- danger: red tint. Each style: bottom / top gradient colours, border, label colour, hover border.
+local BLACK_EDGE = { 0, 0, 0, 0.6 }
 local STYLES = {
-    primary   = { bg = "accent", border = "accentHi", fg = "bright", hover = "bright" },
-    accent    = { bg = "selection", border = "accent", fg = "text", hover = "accentHi" },
-    secondary = { bg = "card", border = "border2", fg = "text", hover = "accent" },
+    primary   = { bg = "accent", top = "accentHi", border = BLACK_EDGE, fg = { 0.016, 0.07, 0.05 }, hover = "bright", font = "head" },
+    accent    = { bg = "selection", border = "border2", fg = "text", hover = "accent" },
+    secondary = { bg = "surface", top = "card", border = "border", fg = "text", hover = "border2" },
     danger    = { bg = "dangerBg", border = "dangerBorder", fg = "danger", hover = "danger" },
 }
+
+local function Color(v) return type(v) == "table" and v or T.c[v] end
 
 local function IsEnabled(button)
     local e = button:IsEnabled()
@@ -170,17 +210,23 @@ end
 local function ButtonPaint(button)
     local style = STYLES[button.style] or STYLES.secondary
     local enabled = IsEnabled(button)
-    local base, border, fg = T.c[style.bg], T.c[style.border], T.c[style.fg]
+    local base, top, border, fg = Color(style.bg), Color(style.top) or nil, Color(style.border), Color(style.fg)
     if not enabled then
-        base, border, fg = T.c.surface, T.c.border, T.c.lockedFg
+        base, top, border, fg = T.c.surface, nil, T.c.border, T.c.lockedFg
     elseif button.pressed then
-        base = darken(base, 0.18)
+        base, top = darken(base, 0.15), nil
     elseif button.hover then
         base = lighten(base, 0.06)
-        border = T.c[style.hover]
+        top = top and lighten(top, 0.06)
+        border = Color(style.hover)
     end
-    T.Paint(button, base, border, "round")
-    T.SetSheen(button, base, enabled and 0.12 or 0.03)
+    T.Paint(button, base, border, 1)
+    T.SetSheen(button, base, top or (enabled and 0.10 or 0.02))
+    local font = button.font or style.font -- button.font: a per-button override ("head" = Cinzel)
+    if button.styleFont ~= font then
+        button.styleFont = font
+        T.SetFont(button.label, font == "head" and T.font.head or T.font.bold, button.labelSize or 13)
+    end
     button.label:SetTextColor(fg[1], fg[2], fg[3])
     if button.arrow then
         button.arrow:SetVertexColor(fg[1], fg[2], fg[3])
@@ -247,7 +293,8 @@ end
 -- A small flat button for rows inside menus (Armory, Import, rename).
 function T.SmallButton(parent, width, label, style)
     local b = T.Button(parent, width, 24, label, style)
-    T.SetFont(b.label, T.font.bold, 11)
+    b.labelSize, b.styleFont = 11, nil
+    b:Repaint()
     return b
 end
 
@@ -258,7 +305,7 @@ function T.Popover(parent, width)
     p:SetFrameStrata("DIALOG")
     p:SetToplevel(true)
     p:EnableMouse(true)
-    T.Paint(p, T.c.card, T.c.accent, "round")
+    T.Paint(p, T.c.card, T.c.border2, "round")
     p:Hide()
     return p
 end
@@ -271,7 +318,7 @@ function T.EditBox(parent, width, height, placeholder)
     e:SetTextInsets(10, 10, 0, 0)
     T.SetFont(e, T.font.body, 13)
     e:SetTextColor(T.c.text[1], T.c.text[2], T.c.text[3])
-    T.Paint(e, T.c.window, T.c.border2, "round")
+    T.Paint(e, T.c.deep, T.c.border, 1) -- inset field: darker than the panel
     e.placeholder = T.Text(e, 13, T.c.muted, T.font.body)
     e.placeholder:SetPoint("LEFT", 10, 0)
     e.placeholder:SetText(placeholder or "")
@@ -286,8 +333,8 @@ function T.EditBox(parent, width, height, placeholder)
     e:SetScript("OnEditFocusLost", function(self)
         self.hasFocus = false
         UpdatePlaceholder(self)
-        local b = self.highlightBorder or T.c.border2
-        self:SetBackdropBorderColor(b[1], b[2], b[3], 1)
+        local b = self.highlightBorder or T.c.border
+        self:SetBackdropBorderColor(b[1], b[2], b[3], b[4] or 1)
     end)
     e:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
     e:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
@@ -300,8 +347,8 @@ local function ChipPaint(chip)
     local on, c = chip.on, T.c
     local accent = chip.accent or c.accent
     local bg = on and c.selection or (chip.hover and c.card or c.surface)
-    local border = on and accent or (chip.hover and c.accent or c.border2)
-    T.Paint(chip, bg, border, "round")
+    local border = on and accent or (chip.hover and c.border2 or c.border)
+    T.Paint(chip, bg, border, 1)
     T.SetTextColor(chip.label, on and c.bright or (chip.fg or c.light))
 end
 
@@ -346,7 +393,7 @@ end
 function T.Check(parent, text)
     local b = CreateFrame("Button", nil, parent)
     b:SetHeight(18)
-    b.box = T.Panel(b, T.c.window, T.c.border2, 1)
+    b.box = T.Panel(b, T.c.deep, T.c.border2, 1)
     b.box:SetSize(14, 14)
     b.box:SetPoint("LEFT", 0, 0)
     b.mark = T.Rect(b.box, T.c.accent, "OVERLAY")

@@ -122,7 +122,7 @@ function Node.Set(b, node, opts)
         b:SetAlpha(dim and 0.7 or (state == "removed" and 0.85 or 1))
     end
     if opts.search then
-        b:SetBackdropBorderColor(T.c.rune[1], T.c.rune[2], T.c.rune[3], 1)
+        b:SetBackdropBorderColor(T.c.bright[1], T.c.bright[2], T.c.bright[3], 1) -- search match
         b:SetAlpha(1)
     end
 

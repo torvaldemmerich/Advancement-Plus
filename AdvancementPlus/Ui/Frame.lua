@@ -54,6 +54,14 @@ function UI:Create()
     tinsert(UISpecialFrames, "AdvancementPlusFrame") -- ESC closes it
     self.frame = f
 
+    -- Arcane frame: a second, fainter accent outline a few pixels outside the window
+    local outline = CreateFrame("Frame", nil, f)
+    outline:SetPoint("TOPLEFT", -4, 4)
+    outline:SetPoint("BOTTOMRIGHT", 4, -4)
+    outline:SetBackdrop({ edgeFile = T.WHITE, edgeSize = 1 })
+    outline:SetBackdropBorderColor(T.c.accent[1], T.c.accent[2], T.c.accent[3], 0.18)
+    outline:SetFrameLevel(math.max(0, f:GetFrameLevel() - 1))
+
     -- One window, two pages (Talents, Vanity) switched by the tabs under the window, like the game's window.
     local page = CreateFrame("Frame", nil, f)
     page:SetAllPoints(f)
@@ -363,6 +371,7 @@ function UI:CreateTabs()
     self.tabs = {}
     for i, t in ipairs(TABS) do
         local b = T.Button(self.frame, 110, 32, t[2], "secondary")
+        b.font = "head" -- tabs in Cinzel, like bookmarks
         if i == 1 then
             b:SetPoint("TOPLEFT", self.frame, "BOTTOMLEFT", 16, 2)
         else

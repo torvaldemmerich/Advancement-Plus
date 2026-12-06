@@ -61,7 +61,7 @@ function ToolbarMixin:Render(enabled, query, hits)
     box:EnableMouse(enabled)
     box:SetAlpha(enabled and 1 or 0.45)
     if not enabled and box.hasFocus then box:ClearFocus() end
-    box.highlightBorder = query and T.c.rune or nil
+    box.highlightBorder = query and T.c.bright or nil
     if not box.hasFocus then
         local b = box.highlightBorder or T.c.border2
         box:SetBackdropBorderColor(b[1], b[2], b[3], 1)
@@ -75,7 +75,7 @@ function ToolbarMixin:Render(enabled, query, hits)
         T.SetTextColor(self.info, T.c.muted)
     elseif hits > 0 then
         self.info:SetText(hits == 1 and "1 talent matches" or string.format("%d talents match", hits))
-        T.SetTextColor(self.info, T.c.rune)
+        T.SetTextColor(self.info, T.c.bright)
     else
         self.info:SetText("No talents match")
         T.SetTextColor(self.info, T.c.muted)
