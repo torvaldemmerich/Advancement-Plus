@@ -1,4 +1,4 @@
--- Vanity filters against the real CoA collection (tests/fixture_vanity.lua, from a /coat vanitydump).
+-- Vanity filters against the real CoA collection (tests/fixture_vanity.lua, from an /adv vanitydump).
 -- Run from the workspace root: lua5.1 tests/test_vanity_real.lua
 -- The fixture is built from a player's dump and is not in the repository (see .gitignore).
 local fixtureFile = io.open("tests/fixture_vanity.lua", "r")

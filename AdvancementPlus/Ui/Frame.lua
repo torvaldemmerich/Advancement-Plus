@@ -574,8 +574,45 @@ function UI.UpdateReplaceDefault()
     end
 end
 
-ns.On("PLAYER_LOGIN", function()
-    if ns.db and ns.db.replaceDefault then
+-- First login with the addon: while "replace" is off and unanswered, offer it once.
+StaticPopupDialogs["ADVANCEMENTPLUS_WELCOME"] = {
+    text = "Welcome to |cff35eebbAdvancement Plus|r!\n\nOpen it with your Talents key (N) instead of the default "
+        .. "Character Advancement window?\n\nYou can change this any time with /adv replace on or off, "
+        .. "and /adv always opens it.",
+    button1 = "Use Advancement Plus",
+    button2 = "Keep the default",
+    OnAccept = function()
+        ns.db.replaceDefault, ns.db.replaceAsked = true, true
         UI:UpdateReplaceDefault()
+        ns.Print("Your Talents key now opens Advancement Plus. /adv replace off switches back.")
+    end,
+    OnCancel = function(_, _, reason)
+        if reason == "clicked" then -- not when another popup pushed it away; ask again next login then
+            ns.db.replaceAsked = true
+            ns.Print("Keeping the default window. Type /adv to open Advancement Plus, /adv replace on to switch.")
+        end
+    end,
+    timeout = 0,
+    whileDead = true,
+    hideOnEscape = false,
+}
+
+local function OfferReplace()
+    if ns.db.replaceDefault or ns.db.replaceAsked or not ToggleCollections then return end
+    local wait, delay = CreateFrame("Frame"), 4 -- let the login screens and chat settle first
+    wait:SetScript("OnUpdate", function(self, elapsed)
+        delay = delay - elapsed
+        if delay > 0 then return end
+        self:SetScript("OnUpdate", nil)
+        if not ns.db.replaceDefault and not ns.db.replaceAsked then StaticPopup_Show("ADVANCEMENTPLUS_WELCOME") end
+    end)
+end
+
+ns.On("PLAYER_LOGIN", function()
+    if not ns.db then return end
+    if ns.db.replaceDefault then
+        UI:UpdateReplaceDefault()
+    else
+        OfferReplace()
     end
 end)

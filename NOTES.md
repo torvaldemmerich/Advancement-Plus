@@ -3,7 +3,7 @@
 Renamed 2026-12-06 (user's pick, after "Character Advancement", the game's own window): addon folder
 `AdvancementPlus` (was `CoAPlanner`), title "Advancement Plus", global `AdvancementPlus`, saved variables
 `AdvancementPlusDB` (install.ps1 copies an old `CoAPlanner.lua` once and removes the old addon folder). Commands
-`/adv`, `/advplus`, and `/coat` still works. Key binding names (COAPLANNER_*) kept so existing bindings survive.
+`/adv` and `/advplus` (the old `/coat` was dropped in 0.9.4). Key binding names (COAPLANNER_*) kept so existing bindings survive.
 Older entries below use the old names.
 
 Status: **v0.6.0: renamed to Advancement Plus.** Next big item (user): the Wardrobe tab. v0.4.0 (search + slots) confirmed working. v0.3.0 confirmed

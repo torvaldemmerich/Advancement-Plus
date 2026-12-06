@@ -2,7 +2,7 @@
 local ADDON, ns = ...
 AdvancementPlus = ns
 ns.name = ADDON
-ns.version = "0.9.3"
+ns.version = "0.9.4"
 
 BINDING_HEADER_COAPLANNER = "Advancement Plus"
 BINDING_NAME_COAPLANNER_TOGGLE = "Toggle Advancement Plus"
@@ -12,6 +12,7 @@ local DEFAULTS = {
     scale = 0.9,
     point = nil,          -- { point, relativePoint, x, y }
     replaceDefault = false,
+    replaceAsked = false, -- the welcome dialog offering "replace" was answered
 }
 
 local eventFrame = CreateFrame("Frame")
@@ -85,10 +86,8 @@ local function ShowHelp()
     ns.Print("/adv debug - print what the addon reads from the game")
 end
 
--- /adv and /advplus; /coat (the addon's first name) keeps working
 SLASH_COAPLANNER1 = "/adv"
 SLASH_COAPLANNER2 = "/advplus"
-SLASH_COAPLANNER3 = "/coat"
 SlashCmdList.COAPLANNER = function(msg)
     local command, arg = strmatch(strlower(msg or ""), "^%s*(%S*)%s*(.-)%s*$")
     if command == "" then
@@ -99,7 +98,7 @@ SlashCmdList.COAPLANNER = function(msg)
             ns.db.scale = value
             ns.UI:ApplyScale()
         else
-            ns.Print("Usage: /coat scale 0.9")
+            ns.Print("Usage: /adv scale 0.9")
         end
     elseif command == "replace" then
         if arg == "on" or arg == "off" then
@@ -107,7 +106,7 @@ SlashCmdList.COAPLANNER = function(msg)
             ns.UI:UpdateReplaceDefault()
             ns.Print("Talents key opens " .. (ns.db.replaceDefault and "this window." or "the default window."))
         else
-            ns.Print("Usage: /coat replace on|off")
+            ns.Print("Usage: /adv replace on|off")
         end
     elseif command == "vanity" then
         ns.VanityUI:Toggle()

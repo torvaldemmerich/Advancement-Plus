@@ -121,7 +121,7 @@ Type these in the chat box.
 | `/adv scale 0.9` | Make the window bigger or smaller (from 0.5 to 1.5) |
 | `/adv help` | Shows the list of commands |
 
-`/advplus` and `/coat` work as well as `/adv`.
+`/advplus` works as well as `/adv`. The first time you log in with the addon it asks whether your Talents key should open it; that is the same switch as `/adv replace`.
 
 For troubleshooting only (you won't need these normally): `/adv debug` prints what the addon reads from the
 game, and `/adv vanitydump` / `/adv wardrobedump` save the Vanity or Wardrobe data for a bug report (add

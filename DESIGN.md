@@ -118,7 +118,7 @@ Changes list = entries whose pending rank ≠ known rank. Cost = `marksCost` / `
 
 ## Opening the window
 
-- `/coat` (and `/coaplanner`), plus a key binding in the Key Bindings menu.
+- `/adv` (and `/advplus`), plus a key binding in the Key Bindings menu.
 - Setting `replaceDefault` (off by default): when on, the Talents key and micro button open CoAPlanner instead
   of the Character Advancement tab. Implemented by wrapping the global `ToggleCollections` only for the
   Character Advancement case. Off by default because replacing a Blizzard global can cause taint; the official
