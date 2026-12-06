@@ -46,7 +46,7 @@ local function S()
     s.own = s.own or "all"
     s.src = nil -- the availability filters were removed
     s.qual, s.types = s.qual or {}, s.types or {}
-    s.sort = s.sort or "SORT_ALPHABETICAL_ASC"
+    s.sort = s.sort or "SORT_ALPHABETICAL_ASC" -- DEFAULT_SORT
     s.search = s.search or ""
     return s
 end
@@ -311,6 +311,21 @@ function WUI:CreateFilterBar()
     self.categoryChips = {}
     self.result = T.Text(bar, 12, T.c.muted, T.font.body)
     self.collected = T.Text(bar, 12, T.c.muted, T.font.body)
+
+    -- "Clear all": back to the state of a fresh login (no filters, no search, default sort)
+    self.clearAll = CreateFrame("Button", nil, bar)
+    self.clearAll:SetSize(64, 18)
+    self.clearAll.text = T.Text(self.clearAll, 12, T.c.accentHi, T.font.bold)
+    self.clearAll.text:SetPoint("LEFT")
+    self.clearAll.text:SetText("Clear all")
+    self.clearAll:SetScript("OnClick", function() WUI:ClearAll() end)
+    self.clearAll:SetScript("OnEnter", function(b)
+        GameTooltip:SetOwner(b, "ANCHOR_BOTTOM")
+        GameTooltip:SetText("Clear all filters", 1, 1, 1)
+        GameTooltip:AddLine("Collected, quality, type, search and sort go back to how they are after a login.", nil, nil, nil, true)
+        GameTooltip:Show()
+    end)
+    self.clearAll:SetScript("OnLeave", function() GameTooltip:Hide() end)
 end
 
 local function ChipRow(bar, chips, x0, y, maxW)
@@ -643,6 +658,9 @@ function WUI:RenderFilterBar(collected, total)
     self.result:SetPoint("TOPLEFT", bar, "TOPLEFT", 14, y - 4)
     local pages = WData.PageCount()
     self.result:SetText(pages == 0 and "No looks" or (pages == 1 and "1 page of looks" or (pages .. " pages of looks")))
+    self.clearAll:ClearAllPoints()
+    self.clearAll:SetPoint("LEFT", self.result, "RIGHT", 14, 0)
+    T.Shown(self.clearAll, listed and WUI:HasFilters())
     self.collected:ClearAllPoints()
     self.collected:SetPoint("TOPRIGHT", bar, "TOPRIGHT", -14, y - 4)
     self.collected:SetText(total and total > 0 and string.format("Collected %d / %d", collected or 0, total) or "")
@@ -731,6 +749,26 @@ function WUI:MarkDirty()
 end
 
 -- Actions --------------------------------------------------------------------------------------------------------
+
+local DEFAULT_SORT = "SORT_ALPHABETICAL_ASC"
+
+-- Anything that differs from a fresh login: collected filter, quality, type, search or sort.
+function WUI.HasFilters()
+    local s = S()
+    return s.own ~= "all" or next(s.qual) ~= nil or next(s.types) ~= nil or s.search ~= "" or s.sort ~= DEFAULT_SORT
+end
+
+-- Back to the fresh-login state; the section and slot you are looking at stay.
+function WUI:ClearAll()
+    local s = S()
+    s.own, s.sort, s.search = "all", DEFAULT_SORT, ""
+    wipe(s.qual)
+    wipe(s.types)
+    self.search:SetText("")
+    self.search:ClearFocus()
+    self.searchAt = nil
+    self:Requery()
+end
 
 function WUI:SetSection(key)
     S().section = key
