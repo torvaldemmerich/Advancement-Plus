@@ -1,7 +1,7 @@
 -- Wardrobe page (the "Wardrobe" tab of the main window), layout A "Dressing room":
 --   left: your character (big, turnable) with the slot buttons around it (illusions under the melee weapons);
---   right: section tabs, category chips, visible filters (collected, web store / Bazaar, quality, armor or weapon
---   type), sort, search, and a scrolling grid of models, each wearing one appearance;
+--   right: section tabs, category chips, visible filters (collected, quality, armor or weapon type), sort, search,
+--   and a scrolling grid of small models (7 per row), each wearing one appearance;
 --   bottom: staged changes, Save as outfit, Undo, Apply.
 -- Hover a tile: your character tries it on. Click: it is staged (collected looks only). Nothing changes until Apply.
 local _, ns = ...
@@ -12,7 +12,7 @@ local WUI = {}
 ns.WardrobeUI = WUI
 
 local HEADER_H, GAP, LEFT_W = 56, 10, 380
-local COLS, TILE_H, TILE_GAP = 5, 150, 8
+local COLS, TILE_H, TILE_GAP = 7, 112, 6
 local ARMOR = { { "FILTER_ARMOR_CLOTH", "Cloth" }, { "FILTER_ARMOR_LEATHER", "Leather" }, { "FILTER_ARMOR_MAIL", "Mail" },
     { "FILTER_ARMOR_PLATE", "Plate" } }
 local MELEE = { { "FILTER_WEAPON_AXE", "Axe 1H" }, { "FILTER_WEAPON_AXE2", "Axe 2H" }, { "FILTER_WEAPON_SWORD", "Sword 1H" },
@@ -44,7 +44,8 @@ local function S()
     s.section = s.section or "items"
     s.category = s.category or {}
     s.own = s.own or "all"
-    s.src, s.qual, s.types = s.src or {}, s.qual or {}, s.types or {}
+    s.src = nil -- the availability filters were removed
+    s.qual, s.types = s.qual or {}, s.types or {}
     s.sort = s.sort or "SORT_ALPHABETICAL_ASC"
     s.search = s.search or ""
     return s
@@ -294,12 +295,6 @@ function WUI:CreateFilterBar()
             WUI:Requery()
         end
     end
-    self.web = T.Chip(bar, TRANSMOG_AVAILABLE_ON_WEB or "Web store", 28)
-    self.web:SetPoint("LEFT", self.ownButtons[3], "RIGHT", 12, 0)
-    self.web:SetScript("OnClick", function() Toggle(S().src, "FILTER_AVAILABLE_ON_THE_WEB_STORE")() end)
-    self.bazaar = T.Chip(bar, TRANSMOG_AVAILABLE_ON_BAZAAR or "Bazaar", 28)
-    self.bazaar:SetPoint("LEFT", self.web, "RIGHT", 6, 0)
-    self.bazaar:SetScript("OnClick", function() Toggle(S().src, "FILTER_AVAILABLE_ON_THE_ETHEREAL_BAZAAR")() end)
 
     self.qualityChips = {}
     for i, q in ipairs(QUALITY) do
@@ -348,23 +343,23 @@ local function Tile(parent)
     local b = CreateFrame("Button", nil, parent)
     b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     local model = CreateFrame("DressUpModel", nil, b)
-    model:SetPoint("TOPLEFT", 3, -3)
-    model:SetPoint("BOTTOMRIGHT", -3, 30)
+    model:SetPoint("TOPLEFT", 2, -2)
+    model:SetPoint("BOTTOMRIGHT", -2, 24)
     model:EnableMouse(false)
     model.icon = model:CreateTexture(nil, "ARTWORK")
-    model.icon:SetSize(48, 48)
+    model.icon:SetSize(36, 36)
     model.icon:SetPoint("CENTER")
     model.icon:Hide()
     b.model = model
-    b.name = T.Text(b, 11, T.c.text, T.font.bold)
-    b.name:SetPoint("BOTTOMLEFT", 6, 6)
-    b.name:SetPoint("BOTTOMRIGHT", -6, 6)
-    b.name:SetHeight(24)
+    b.name = T.Text(b, 10, T.c.text, T.font.bold)
+    b.name:SetPoint("BOTTOMLEFT", 4, 3)
+    b.name:SetPoint("BOTTOMRIGHT", -4, 3)
+    b.name:SetHeight(22)
     b.name:SetJustifyH("CENTER")
-    b.tag = T.Text(b, 9, T.c.rune, T.font.bold)
-    b.tag:SetPoint("TOPLEFT", 6, -5)
-    b.state = T.Text(b, 9, T.c.added, T.font.bold)
-    b.state:SetPoint("TOPRIGHT", -6, -5)
+    b.tag = T.Text(b, 8, T.c.rune, T.font.bold)
+    b.tag:SetPoint("TOPLEFT", 4, -4)
+    b.state = T.Text(b, 8, T.c.added, T.font.bold)
+    b.state:SetPoint("TOPRIGHT", -4, -4)
     b:SetScript("OnEnter", function(btn)
         btn.hover = true
         WUI:PaintTile(btn)
@@ -456,7 +451,7 @@ function WUI:FillGrid()
             elseif info.setPieces then
                 tag = string.format("%d / %d", info.setCollected or 0, info.setPieces)
             elseif not info.collected and not info.outfit then
-                tag = info.web and (TRANSMOG_AVAILABLE_ON_WEB and "Web" or "Web store") or (info.bazaar and "Bazaar" or "Not collected")
+                tag = info.web and "Web" or (info.bazaar and "Bazaar" or "Not collected")
             end
             b.tag:SetText(tag)
             b.staged = category and WData.Pending(category) == id
@@ -574,10 +569,6 @@ function WUI:RenderFilterBar(collected, total)
     self.showSpells:SetChecked(canSpells)
 
     for _, b in ipairs(self.ownButtons) do b:SetOn(s.own == b.key) T.Shown(b, listed) end
-    self.web:SetOn(s.src.FILTER_AVAILABLE_ON_THE_WEB_STORE)
-    self.bazaar:SetOn(s.src.FILTER_AVAILABLE_ON_THE_ETHEREAL_BAZAAR)
-    T.Shown(self.web, listed)
-    T.Shown(self.bazaar, listed)
     for _, opt in ipairs(SORTS) do
         if opt[1] == s.sort then self.sortButton:SetText2("Sort: " .. opt[2]) end
     end
@@ -708,7 +699,6 @@ function WUI:Requery()
     self.category = category
     local filter = {}
     if s.own == "yes" then filter.FILTER_COLLECTED = true elseif s.own == "no" then filter.FILTER_UNCOLLECTED = true end
-    for k in pairs(s.src) do filter[k] = true end
     local kind = section == "items" and WData.CategoryKind(category) or nil
     if kind then
         for k in pairs(s.qual) do filter[k] = true end
