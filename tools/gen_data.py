@@ -5,7 +5,7 @@ Usage (after tools/extract_client.py):
 
 Writes:
   TabIds.lua  ns.TabIds[lower(tab token)] = CharacterAdvancementTabTypes.ID
-              (the coa-core.cc calculator's ?spec= value; e.g. dueling = 55 for Ranger Brigand)
+              (the coa-core.org calculator's ?spec= value; e.g. dueling = 55 for Ranger Brigand)
 """
 import argparse
 import sys

@@ -121,7 +121,7 @@ function UI:Create()
     self.importButton = T.Button(header, 76, 36, "Import", "secondary")
     self.importButton:SetPoint("RIGHT", self.classicButton, "LEFT", -8, 0)
     self.importButton:SetScript("OnClick", function() StaticPopup_Show("COAPLANNER_IMPORT") end)
-    self.importButton.tooltipTitle = "Import a coa-core.cc link"
+    self.importButton.tooltipTitle = "Import a coa-core.org link"
 
     self.shareButton = T.Button(header, 84, 36, "Share", "accent")
     self.shareButton:SetPoint("RIGHT", self.importButton, "LEFT", -8, 0)
@@ -137,8 +137,8 @@ function UI:Create()
             end
         end
     end)
-    self.shareButton.tooltipTitle = "Share to coa-core.cc"
-    self.shareButton.tooltipText = "Copy a coa-core.cc calculator link of the build shown (staged changes included) to the clipboard."
+    self.shareButton.tooltipTitle = "Share to coa-core.org"
+    self.shareButton.tooltipText = "Copy a coa-core.org calculator link of the build shown (staged changes included) to the clipboard."
 
 
     -- Toolbar (search), share strip, body, footer

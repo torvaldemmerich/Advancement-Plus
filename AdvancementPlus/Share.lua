@@ -1,5 +1,5 @@
--- Share: coa-core.cc calculator links (build and import).
--- Format: https://coa-core.cc/talents/<Class>?spec=<tabId>&level=<n>&build=<id>,<id>x<rank>,...
+-- Share: coa-core.org calculator links (build and import).
+-- Format: https://coa-core.org/talents/<Class>?spec=<tabId>&level=<n>&build=<id>,<id>x<rank>,...
 -- The site lists every entry with a rank in the class tree and the active spec tree, except the spec's
 -- identity passive (specInfo.PassiveID), sorted by id.
 local _, ns = ...
@@ -7,7 +7,7 @@ local Api = ns.Api
 local Share = {}
 ns.Share = Share
 
-local BASE = "https://coa-core.cc/talents/"
+local BASE = "https://coa-core.org/talents/"
 
 local function ClassSlug(model)
     local first = model.class and model.class.nodes[1]
@@ -61,7 +61,7 @@ function Share.Parse(text)
     local level = tonumber(text:match("[?&]level=(%d+)") or "")
     local build = text:match("[?&]build=([%dx,]*)")
     if not class or not build then
-        return nil, "That does not look like a coa-core.cc talent link."
+        return nil, "That does not look like a coa-core.org talent link."
     end
     local entries = {}
     for token in build:gmatch("[^,]+") do

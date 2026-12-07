@@ -30,9 +30,9 @@ window with three tabs: **Talents**, **Vanity** and **Wardrobe**.
   fades. It searches talent names and their tooltip text.
 - **Specialization slots** (Specialization I, II, ...): switch between your saved builds from a drop-down
   and give them your own names.
-- **Share your build.** One click copies a link to your build on the coa-core.cc talent calculator, ready to
+- **Share your build.** One click copies a link to your build on the coa-core.org talent calculator, ready to
   paste in Discord or a browser.
-- **Import a build.** Paste a coa-core.cc talent link and the build is set up for you to review and apply.
+- **Import a build.** Paste a coa-core.org talent link and the build is set up for you to review and apply.
 
 Click your spec name at the top to see all specializations and switch between them:
 

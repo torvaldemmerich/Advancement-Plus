@@ -16,7 +16,7 @@ function SharePopup.Create(parent)
 
     local label = T.Text(f, 13, T.c.muted, T.font.body)
     label:SetPoint("LEFT", 20, 0)
-    label:SetText("coa-core.cc link")
+    label:SetText("coa-core.org link")
 
     self.status = T.Text(f, 13, T.c.green, T.font.body)
     self.status:SetPoint("RIGHT", -20, 0)
@@ -78,7 +78,7 @@ function Strip:Update(url)
 end
 
 StaticPopupDialogs["COAPLANNER_IMPORT"] = {
-    text = "Paste a coa-core.cc talent link. It replaces your staged changes; nothing is learned until you click Apply.",
+    text = "Paste a coa-core.org talent link. It replaces your staged changes; nothing is learned until you click Apply.",
     button1 = "Import",
     button2 = CANCEL,
     hasEditBox = true,

@@ -2,7 +2,7 @@
 local ADDON, ns = ...
 AdvancementPlus = ns
 ns.name = ADDON
-ns.version = "0.9.7"
+ns.version = "0.9.8"
 
 BINDING_HEADER_COAPLANNER = "Advancement Plus"
 BINDING_NAME_COAPLANNER_TOGGLE = "Toggle Advancement Plus"

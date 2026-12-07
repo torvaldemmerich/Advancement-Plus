@@ -163,7 +163,7 @@ Import → popup → `CharacterAdvancementUtil.GetBuildFromURL` (accepts `?talen
     slot spell's name. Lost vs the game helper: its stable-pet / build-draft warnings.
     Not confirmed yet that the CoA server supports slot switching (needs in-game check).
   - Point chips moved from the header to the toolbar row (header got too wide with the slot button).
-- 2026-12-06 dropped: top-10 players list from coa-core.cc (/api/classes/<slug> "top", /api/armory/characters/<name>
+- 2026-12-06 dropped: top-10 players list from coa-core.org (/api/classes/<slug> "top", /api/armory/characters/<name>
   has "talents": spec, level, build in share format). User skipped it. Constraints learned: the addon ships to other
   players, so nothing may run outside the addon (no scheduled tasks/scripts), and addons cannot go online, so web
   data would have to be snapshotted at release. The site rate-limits to ~1 request/s. In-game alternative noted:
@@ -171,7 +171,7 @@ Import → popup → `CharacterAdvancementUtil.GetBuildFromURL` (accepts `?talen
 - User: lowering a rank must cost Runes on commit. The footer shows what CanApplyPendingBuild reports; to verify
   in game that it reports a cost for a rank decrease (server code only lists fully dropped entries).
 - 2026-12-05 MVP redefined by the user: a restyled replacement of the CoA talent window (not a planner for future
-  levels yet): share to coa-core.cc, spec switching, add/remove talents, reset class/spec/all/individual,
+  levels yet): share to coa-core.org, spec switching, add/remove talents, reset class/spec/all/individual,
   respec cost display. Vanity/Wardrobe out of scope. Two UI directions mocked up for selection:
   https://claude.ai/artifact/HgXQQFC2aYej9pnANRqhcv (A "Field Manual" with sidebar, B "Compact Ledger" with bottom bar).
 - v0.5.0 (2026-12-06): Vanity page. User: talents and vanity must be ONE window with tabs, like the game's window:

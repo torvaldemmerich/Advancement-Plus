@@ -2,7 +2,7 @@
 -- Run from the workspace root:  lua5.1 tests/test_share.lua
 local fixture = dofile("tests/fixture_ranger.lua")
 
-local SITE_LINK = "https://coa-core.cc/talents/Ranger?spec=55&level=45&build=1387,1389x2,1906,3871,5430,6670,6672x2,"
+local SITE_LINK = "https://coa-core.org/talents/Ranger?spec=55&level=45&build=1387,1389x2,1906,3871,5430,6670,6672x2,"
     .. "6946,7048,7258,7790,7791,7908,8010x2,9275,11167,29328,29331,29337,29416x3,29701,30049,30050,30051,30352,"
     .. "30459,31179,31357,34139,34159,34164,34166,34172,34188"
 
@@ -108,6 +108,8 @@ check("share link equals the site link", url == SITE_LINK, "got  " .. tostring(u
 local parsed = ns.Share.Parse(SITE_LINK)
 check("parse class/spec/level", parsed.class == "Ranger" and parsed.spec == 55 and parsed.level == 45)
 check("parse entries", #parsed.entries == 34 and parsed.entries[2].id == 1389 and parsed.entries[2].rank == 2, #parsed.entries)
+local oldSite = ns.Share.Parse((SITE_LINK:gsub("coa%-core%.org", "coa-core.cc")))
+check("parse links from the old coa-core.cc domain", oldSite and #oldSite.entries == 34)
 
 -- Staging: remove Snatch (34188), lower Grace (29416) 3 -> 2.
 isPending = true
@@ -121,8 +123,8 @@ check("pending changes listed", #model.changes == 2, table.concat(names, ", "))
 check("cost read from the game", model.apply and model.apply.marks == 180)
 check("share link follows staged ranks", ns.Share.BuildUrl(model):find("29416x2", 1, true) and not ns.Share.BuildUrl(model):find("34188", 1, true))
 
-check("import rejects other class", not ns.Share.Import("https://coa-core.cc/talents/Tinker?spec=1&level=1&build=1", model))
-check("import rejects other spec", not ns.Share.Import("https://coa-core.cc/talents/Ranger?spec=2&level=45&build=31133", model))
+check("import rejects other class", not ns.Share.Import("https://coa-core.org/talents/Tinker?spec=1&level=1&build=1", model))
+check("import rejects other spec", not ns.Share.Import("https://coa-core.org/talents/Ranger?spec=2&level=45&build=31133", model))
 check("import rejects junk", not ns.Share.Import("hello", model))
 
 -- Search

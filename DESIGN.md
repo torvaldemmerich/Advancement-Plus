@@ -12,8 +12,8 @@ A restyled replacement for the CoA talent window, for the logged-in character's 
 4. Live respec cost of the staged changes (Runes of Ascension / gold) and Runes held.
 5. Apply / Undo.
 6. Spec selection view and switching spec.
-7. Share: copy a coa-core.cc calculator link of the current (staged) build.
-8. Import a coa-core.cc link into the staged build (stretch goal inside MVP; see Risks).
+7. Share: copy a coa-core.org calculator link of the current (staged) build.
+8. Import a coa-core.org link into the staged build (stretch goal inside MVP; see Risks).
 
 Out of scope for now: Vanity, Wardrobe, Hero Architect lists, planning for a future level, other classes,
 saved plans.
@@ -38,7 +38,7 @@ CoAPlanner/
   Theme.lua             colours, fonts, sizes (the B palette), small widget factories (button, chip, panel)
   Api.lua               the only file that calls C_CharacterAdvancement / C_ClassInfo; normalises results
   State.lua             builds the view model (nodes, ranks, states, points, gates, changes, cost)
-  Share.lua             coa-core.cc URL build + parse, clipboard copy
+  Share.lua             coa-core.org URL build + parse, clipboard copy
   Ui/Frame.lua          main window: header, footer, view switching, open/close, ESC handling
   Ui/Tree.lua           one tree widget: node pool, connector lines, gates, passives rail
   Ui/Node.lua           node button: square icon, rank badge, state colours, choice (split) node, tooltip
@@ -126,7 +126,7 @@ Changes list = entries whose pending rank ≠ known rank. Cost = `marksCost` / `
 
 ## Share and import
 
-- Share URL: `https://coa-core.cc/talents/<ClassSlug>?spec=<tabId>&level=<level>&build=<id>[xN],…`
+- Share URL: `https://coa-core.org/talents/<ClassSlug>?spec=<tabId>&level=<level>&build=<id>[xN],…`
   - `ClassSlug`: the site's class name (e.g. `Ranger`, `WitchDoctor`?); a small table in Share.lua, to verify.
   - `tabId`: the spec's `CharacterAdvancementTabTypes` id (Ranger Brigand = 55); taken from the entry's
     `TabType` field if it is numeric, else a small map. Verify with a /dump.
@@ -158,6 +158,6 @@ Changes list = entries whose pending rank ≠ known rank. Cost = `marksCost` / `
 2. `/dump C_ClassInfo.GetSpecInfo(select(2,UnitClass("player")), C_ClassInfo.GetAllSpecs(select(2,UnitClass("player")))[1])`
 3. `/dump C_CharacterAdvancement.CanApplyPendingBuild()` after staging one removal of a known talent (cost
    fields).
-4. A coa-core.cc link of a build you have (to confirm which entries the site lists) and the site's class slugs.
+4. A coa-core.org link of a build you have (to confirm which entries the site lists) and the site's class slugs.
 5. Spec art behind the trees: muted background or plain (as in the mockup)?
 6. Lowering a rank without removing the talent appears free in the server code: show it as free?
