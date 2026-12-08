@@ -5,14 +5,56 @@ local Node = {}
 ns.Node = Node
 
 local RING = {
-    added = "added", removed = "removed", learned = "learned", available = "available", locked = "locked",
+    added = "added", removed = "removed", learned = "learned", available = "learnable", locked = "locked",
 }
 local FILL = {
     added = "addedBg", removed = "removedBg", learned = "learnedBg", available = "availableBg", locked = "surface",
 }
 local RANK_COLOR = {
-    added = "added", removed = "removed", learned = "accentHi", available = "available", locked = "lockedFg",
+    added = "added", removed = "removed", learned = "accentHi", available = "learnable", locked = "lockedFg",
 }
+
+-- Soft blue glow around talents that can take a point now: 1px rings outside the tile, fading outwards. All glows pulse
+-- together from one driver, so the tree breathes as one.
+local GLOW_ALPHA = { 0.6, 0.36, 0.2, 0.09 } -- inner to outer
+local GLOW_EDGE = { edgeFile = T.WHITE, edgeSize = 1 }
+local glowing = {}
+local pulse = CreateFrame("Frame")
+pulse:Hide()
+pulse:SetScript("OnUpdate", function()
+    local window = ns.UI and ns.UI.frame
+    if not (window and window:IsVisible()) then return end
+    local a = 0.55 + 0.45 * math.sin(GetTime() * 3.5) -- about 1.8 s per breath
+    for glow in pairs(glowing) do glow:SetAlpha(a) end
+end)
+
+local function SetGlow(b, on)
+    if on then
+        b.glow:Show()
+        glowing[b.glow] = true
+        pulse:Show()
+    else
+        b.glow:Hide()
+        glowing[b.glow] = nil
+        if not next(glowing) then pulse:Hide() end
+    end
+end
+
+local function CreateGlow(b)
+    local glow = CreateFrame("Frame", nil, b)
+    glow:SetAllPoints(b)
+    glow:SetFrameLevel(b:GetFrameLevel()) -- rings at +1, under the rank badge (+2)
+    local c = T.c.learnable -- soft blue: learned talents own the mint
+    for i, a in ipairs(GLOW_ALPHA) do
+        local ring = CreateFrame("Frame", nil, glow)
+        ring:SetPoint("TOPLEFT", -i, i)
+        ring:SetPoint("BOTTOMRIGHT", i, -i)
+        ring:SetBackdrop(GLOW_EDGE)
+        ring:SetBackdropBorderColor(c[1], c[2], c[3], a)
+    end
+    glow:Hide()
+    b.glow = glow
+end
 
 local function NextRankSpell(node)
     local index = node.plan < node.max and (node.plan + 1) or math.max(node.plan, 1)
@@ -73,6 +115,7 @@ function Node.Create(parent)
     b.highlight = b:CreateTexture(nil, "HIGHLIGHT")
     b.highlight:SetAllPoints(b.icon)
     b.highlight:SetTexture(1, 1, 1, 0.15)
+    CreateGlow(b)
 
     b.badge = CreateFrame("Frame", nil, b)
     b.badge:SetHeight(13)
@@ -119,12 +162,13 @@ function Node.Set(b, node, opts)
     elseif opts.faded then
         b:SetAlpha(0.45)
     else
-        b:SetAlpha(dim and 0.7 or (state == "removed" and 0.85 or 1))
+        b:SetAlpha(dim and 0.5 or (state == "removed" and 0.85 or 1))
     end
     if opts.search then
         b:SetBackdropBorderColor(T.c.bright[1], T.c.bright[2], T.c.bright[3], 1) -- search match
         b:SetAlpha(1)
     end
+    SetGlow(b, node.canAdd and state ~= "removed" and not opts.faded and opts.search ~= false)
 
     local showRank
     if b.isChoice then

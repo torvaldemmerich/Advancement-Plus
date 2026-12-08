@@ -180,6 +180,7 @@ function UI:Create()
 
     f:SetScript("OnShow", function()
         UI.view = Api.IsAvailable() and Api.ActiveSpecID() and "talents" or "specs"
+        UI.flashPoints = true -- the next talent render flashes the trees with points left
         UI:SetTab(UI.tab or (ns.db and ns.db.tab) or "talents")
         PlaySound("igCharacterInfoOpen")
     end)
@@ -229,7 +230,17 @@ end
 function UI:ApplyScale()
     if self.slotsMenu then self.slotsMenu:Hide() end
     if self.frame then
-        self.frame:SetScale(ns.db and ns.db.scale or 0.9)
+        local f, scale = self.frame, ns.db and ns.db.scale or 0.9
+        local old, cx, cy = f:GetScale(), f:GetCenter()
+        f:SetScale(scale)
+        if cx and f:IsShown() and math.abs(old - scale) > 0.001 then
+            -- keep the window's centre where it was (offsets are in the window's own, scaled units)
+            local x, y = cx * old / scale, cy * old / scale
+            f:ClearAllPoints()
+            f:SetPoint("CENTER", UIParent, "BOTTOMLEFT", x, y)
+            if ns.db then ns.db.point = { "CENTER", "BOTTOMLEFT", x, y } end
+        end
+        if self.scaleSlider then self.scaleSlider:SetValue(math.floor(scale * 100 + 0.5)) end
     end
 end
 
@@ -284,6 +295,7 @@ function UI:Render()
     self.levelText:SetText("Level " .. (model.level or "?"))
     self:SetChip(self.classChip, model.class)
     self:SetChip(self.specChip, model.specTree)
+    self:UpdateTalentsTab()
 
     local url = ns.Share.BuildUrl(model)
     self.share:Update(url)
@@ -301,6 +313,12 @@ function UI:Render()
         hits = hits + self.specTree.hits
     end
     self.toolbar:Render(talents, query, hits)
+    if self.flashPoints and talents and self.tab == "talents" then
+        self.flashPoints = nil
+        for _, tree in ipairs({ self.classTree, model.specTree and self.specTree }) do
+            if tree and (tree.left or 0) > 0 then tree:Flash() end
+        end
+    end
     local bodyW = cw + (sw > 0 and (GAP + sw) or 0)
     local bodyH = math.max(ch, sh, 520)
     local top = 4 + HEADER_H + 4 + ns.Toolbar.HEIGHT + (self.share:IsOpen() and self.share.frame:GetHeight() or 0) + GAP
@@ -333,8 +351,18 @@ function UI.SetChip(_, chip, tree)
         chip.value:SetText("-")
         return
     end
-    chip.value:SetText(string.format("%d / %d", tree.spent or 0, tree.total or 0))
-    T.SetTextColor(chip.value, (tree.total or 0) > (tree.spent or 0) and T.c.available or T.c.text)
+    local left = (tree.total or 0) - (tree.spent or 0)
+    if left > 0 then -- unspent points: a filled mint pill
+        chip.value:SetText(string.format("%d to spend", left))
+        T.Paint(chip, T.c.accent, T.c.accentHi, "round")
+        T.SetTextColor(chip.label, T.c.onAccent)
+        T.SetTextColor(chip.value, T.c.onAccent)
+    else
+        chip.value:SetText(string.format("%d / %d", tree.spent or 0, tree.total or 0))
+        T.Paint(chip, T.c.window, T.c.border2, "round")
+        T.SetTextColor(chip.label, T.c.muted)
+        T.SetTextColor(chip.value, T.c.text)
+    end
     chip:SetWidth(chip.label:GetStringWidth() + chip.value:GetStringWidth() + 34)
 end
 
@@ -384,8 +412,36 @@ function UI:CreateTabs()
 
     -- While the Talents key still opens the default window: a check box to switch it (same as /adv replace on).
     -- It stays for the rest of the session once used, so it can be unticked again.
+    -- Window scale under the window on the right; the Talents-key check box (when shown) sits to its left.
+    local scaleBox = CreateFrame("Frame", nil, self.frame)
+    scaleBox:SetSize(196, 18)
+    scaleBox:SetPoint("TOPRIGHT", self.frame, "BOTTOMRIGHT", -16, -8)
+    local scaleValue = T.Text(scaleBox, 11, T.c.light, T.font.bold)
+    scaleValue:SetPoint("RIGHT", 0, 0)
+    scaleValue:SetWidth(34)
+    scaleValue:SetJustifyH("RIGHT")
+    -- the window scales only when a drag ends: scaling mid-drag would move the slider under the cursor
+    local slider = T.Slider(scaleBox, 120, 50, 150, 5)
+    slider:SetPoint("RIGHT", scaleValue, "LEFT", -8, 0)
+    local scaleLabel = T.Text(scaleBox, 11, T.c.muted, T.font.body)
+    scaleLabel:SetPoint("RIGHT", slider, "LEFT", -8, 0)
+    scaleLabel:SetText("Scale")
+    slider.onChange = function(v) scaleValue:SetText(v .. "%") end
+    slider.onRelease = function(v)
+        if ns.db then ns.db.scale = v / 100 end
+        UI:ApplyScale()
+    end
+    slider:SetScript("OnEnter", function(b)
+        GameTooltip:SetOwner(b, "ANCHOR_TOP")
+        GameTooltip:SetText("Window scale", 1, 1, 1)
+        GameTooltip:AddLine("Drag or use the mouse wheel. /adv scale 0.9 does the same.", nil, nil, nil, true)
+        GameTooltip:Show()
+    end)
+    slider:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    self.scaleSlider = slider
+
     local replace = T.Check(self.frame, "Open Advancement Plus with the Talents key (N)")
-    replace:SetPoint("TOPRIGHT", self.frame, "BOTTOMRIGHT", -16, -8)
+    replace:SetPoint("RIGHT", scaleBox, "LEFT", -24, 0)
     replace.onChange = function(on) UI:SetReplaceDefault(on) end
     replace:SetScript("OnEnter", function(b)
         GameTooltip:SetOwner(b, "ANCHOR_TOP")
@@ -397,6 +453,18 @@ function UI:CreateTabs()
     replace:SetScript("OnLeave", function() GameTooltip:Hide() end)
     self.replaceCheck = replace
     self:UpdateReplaceCheck()
+end
+
+-- From the other tabs, the Talents tab shows how many talent points are left to spend.
+function UI:UpdateTalentsTab()
+    local tab = self.tabs and self.tabs[1]
+    if not tab then return end
+    local left = 0
+    if self.tab ~= "talents" and Api.IsAvailable() then
+        local ae, te = Api.Remaining()
+        left = ae + te
+    end
+    tab.label:SetText(left > 0 and string.format("Talents  |cff35eebb%d|r", left) or "Talents")
 end
 
 function UI:UpdateReplaceCheck()
@@ -426,6 +494,7 @@ function UI:SetTab(tab)
         b.style = (b.key == tab) and "accent" or "secondary"
         b:Repaint()
     end
+    self:UpdateTalentsTab()
     if tab == "talents" then
         self.vanityPage:Hide()
         self.wardrobePage:Hide()

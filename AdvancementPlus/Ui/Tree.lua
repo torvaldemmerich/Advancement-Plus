@@ -24,9 +24,16 @@ function Tree.Create(parent)
 
     self.title = T.Text(f, 14, T.c.light, T.font.head)
     self.title:SetPoint("TOPLEFT", 24, -PAD_TOP)
-    self.points = T.Text(f, 13, T.c.muted, T.font.body)
-    self.points:SetPoint("TOPRIGHT", -PAD_X, -PAD_TOP - 1)
+    -- "N points to spend" (mint, with a dot) or "all N points spent"; in a box so it can flash on open
+    self.pointsBox = CreateFrame("Frame", nil, f)
+    self.pointsBox:SetSize(1, 16)
+    self.pointsBox:SetPoint("TOPRIGHT", -PAD_X, -PAD_TOP + 1)
+    self.points = T.Text(self.pointsBox, 13, T.c.muted, T.font.body)
+    self.points:SetPoint("RIGHT", 0, 0)
     self.points:SetJustifyH("RIGHT")
+    self.pointsDot = T.Rect(self.pointsBox, T.c.accentHi)
+    self.pointsDot:SetSize(6, 6)
+    self.pointsDot:SetPoint("RIGHT", self.points, "LEFT", -7, 0)
 
     self.canvas = CreateFrame("Frame", nil, f)
     self.canvas:SetPoint("TOPLEFT", PAD_LEFT, -(PAD_TOP + HEADER))
@@ -36,6 +43,20 @@ function Tree.Create(parent)
 
     self.nodes, self.lines, self.decor = {}, {}, {}
     return self
+end
+
+-- Three soft pulses of the "points to spend" line (on window open, when points are left).
+function TreeMixin:Flash()
+    local box, start = self.pointsBox, GetTime()
+    box:SetScript("OnUpdate", function()
+        local t = GetTime() - start
+        if t > 2 then
+            box:SetAlpha(1)
+            box:SetScript("OnUpdate", nil)
+            return
+        end
+        box:SetAlpha(0.6 + 0.4 * math.cos(t * 3 * math.pi))
+    end)
 end
 
 function TreeMixin:AcquireNode(i)
@@ -142,12 +163,14 @@ function TreeMixin:Render(tree, title, query)
     end
     self.title:SetText(title)
     local left = (tree.total or 0) - (tree.spent or 0)
+    self.left = left
     if left > 0 then
         self.points:SetText(string.format("%d point%s to spend", left, left == 1 and "" or "s"))
     else
         self.points:SetText(string.format("all %d points spent", tree.total or 0))
     end
-    T.SetTextColor(self.points, left > 0 and T.c.available or T.c.muted)
+    T.SetTextColor(self.points, left > 0 and T.c.accentHi or T.c.muted)
+    T.Shown(self.pointsDot, left > 0)
 
     local mainW = tree.maxX * s.step + s.node
     local width = tree.hasRail and (mainW + s.railGap * 2 + s.node) or mainW

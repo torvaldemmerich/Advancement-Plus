@@ -18,10 +18,13 @@ window with three tabs: **Talents**, **Vanity** and **Wardrobe**.
 ### Talents tab
 
 - **Both trees side by side**, class tree and spec tree, with clear colors:
-  - purple = learned, green = can learn, cyan = you are adding it, red = you are removing it.
+  - mint = learned, soft blue with a pulsing glow = you can put a point in it now, gold = you are adding it,
+    red = you are removing it.
 - **"Pick one of two" talents** are shown side by side with an "or" between them, so you see both choices at once.
 - **Locked rows** show a lock with how many more points you need. Hover it for details.
-- **Plain-language point counters**: "Class points" and "Spec points" instead of AE / TE.
+- **Plain-language point counters**: "Class points" and "Spec points" instead of AE / TE. Unspent points are
+  hard to miss: the counter turns into a mint "2 to spend" pill, and the Talents tab shows the count from the
+  other tabs.
 - **Respec cost up front.** Before you click Apply, the bottom bar shows what your changes will cost in Runes
   of Ascension, and how many Runes you have.
 - **Reset with one click**: only the class tree, only the spec tree, or everything. Nothing changes until you
@@ -118,7 +121,7 @@ Type these in the chat box.
 | `/adv wardrobe` | Open the window on the Wardrobe tab |
 | `/adv replace on` | Your Talents key (N) opens Advancement Plus instead of the default window. `/adv replace off` switches back. |
 | `/adv classic` | Open the default Character Advancement window |
-| `/adv scale 0.9` | Make the window bigger or smaller (from 0.5 to 1.5) |
+| `/adv scale 0.9` | Make the window bigger or smaller (from 0.5 to 1.5); the Scale slider under the window does the same |
 | `/adv help` | Shows the list of commands |
 
 `/advplus` works as well as `/adv`. The first time you log in with the addon it asks once whether your Talents key should open it. If you said no, a check box under the window, "Open Advancement Plus with the Talents key (N)", switches it later; `/adv replace` does the same.

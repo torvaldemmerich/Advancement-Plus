@@ -43,9 +43,11 @@ T.c = {
     accentHi = hex("35eebb"),
     accentDeep = hex("08a67b"),
     selection = mix(SURFACE, ACCENT, 0.16),
-    -- talent node states: learned = mint, can learn = light, staged add = gold, staged remove = red
+    onAccent = { 0.016, 0.07, 0.05 }, -- dark text on a mint fill
+    -- talent node states: learned = mint, can learn = soft blue + pulsing glow, staged add = gold, staged remove = red
     learned  = ACCENT, learnedBg = mix(SURFACE, ACCENT, 0.14),
     available = hex("c7cacd"), availableBg = hex("1e1e21"),
+    learnable = hex("8ab8ff"), -- ring and glow of a talent that can take a point now
     added    = hex("ffcf5c"), addedBg = mix(SURFACE, hex("ffcf5c"), 0.14),
     removed  = hex("ff5c6c"), removedBg = mix(SURFACE, hex("ff5c6c"), 0.14),
     locked   = hex("2a2a2e"), lockedFg = hex("5d6167"),
@@ -394,6 +396,49 @@ function T.Chip(parent, text, height)
 end
 
 -- Small checkbox with a label. box:SetChecked(bool); box.onChange(checked).
+-- A horizontal slider: inset track, mint fill up to a mint thumb. onRelease(value) runs when a drag ends
+-- (and on each mouse-wheel step); onChange(value) runs while it moves.
+function T.Slider(parent, width, minValue, maxValue, step)
+    local s = CreateFrame("Slider", nil, parent)
+    s:SetOrientation("HORIZONTAL")
+    s:SetSize(width, 14)
+    s:SetMinMaxValues(minValue, maxValue)
+    s:SetValueStep(step)
+    local track = T.Panel(s, T.c.deep, T.c.border2, 1)
+    track:SetHeight(6)
+    track:SetPoint("LEFT", 0, 0)
+    track:SetPoint("RIGHT", 0, 0)
+    track:SetFrameLevel(s:GetFrameLevel())
+    s:SetThumbTexture(T.WHITE)
+    local thumb = s:GetThumbTexture()
+    thumb:SetVertexColor(T.c.accentHi[1], T.c.accentHi[2], T.c.accentHi[3])
+    thumb:SetSize(8, 14)
+    s.fill = T.Rect(track, T.c.accentDeep, "ARTWORK")
+    s.fill:SetPoint("TOPLEFT", 1, -1)
+    s.fill:SetPoint("BOTTOMLEFT", 1, 1)
+    local function Snap(v) return math.floor(v / step + 0.5) * step end
+    local function UpdateFill()
+        local lo, hi = s:GetMinMaxValues()
+        s.fill:SetWidth(math.max(1, (width - 2) * (s:GetValue() - lo) / (hi - lo)))
+    end
+    s:SetScript("OnValueChanged", function(self, v)
+        UpdateFill()
+        if self.onChange then self.onChange(Snap(v)) end
+    end)
+    s:SetScript("OnMouseUp", function(self)
+        if self.onRelease then self.onRelease(Snap(self:GetValue())) end
+    end)
+    s:EnableMouseWheel(true)
+    s:SetScript("OnMouseWheel", function(self, delta)
+        local lo, hi = self:GetMinMaxValues()
+        local v = math.max(lo, math.min(hi, Snap(self:GetValue()) + delta * step))
+        self:SetValue(v)
+        if self.onRelease then self.onRelease(v) end
+    end)
+    UpdateFill()
+    return s
+end
+
 function T.Check(parent, text)
     local b = CreateFrame("Button", nil, parent)
     b:SetHeight(18)
