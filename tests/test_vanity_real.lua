@@ -149,6 +149,20 @@ end)())
 check("the old method's blind spot is covered: weapons, sets and tamed pets load",
     counts.Weapons.total > 3000 and counts.TamedPets.total > 2000, counts.Weapons.total .. " weapons, " .. counts.TamedPets.total .. " tamed")
 
+-- Jewelry: every ring, neck and trinket (by its own equip slot) is listed under Jewelry, none under Convenience
+local jewelryN = 0
+for _, it in ipairs(fixture.items) do
+    local slot = it[10] and it[10][4]
+    if slot == "INVTYPE_FINGER" or slot == "INVTYPE_NECK" or slot == "INVTYPE_TRINKET" then jewelryN = jewelryN + 1 end
+end
+local jewelry = run({ category = "Jewelry" })
+check("Jewelry lists every ring, neck and trinket (" .. jewelryN .. ")", #jewelry == jewelryN, #jewelry)
+check("...and none of them stay under Convenience", (function()
+    for _, item in ipairs(jewelry) do if V.InCategory(item, "Convenience") then return false end end
+    return true
+end)())
+check("Trinket chip", #run({ category = "Jewelry", subs = { Trinket = true } }) == 11, #run({ category = "Jewelry", subs = { Trinket = true } }))
+
 -- Armor material and slot come from the item, not the collection's tags
 local acolyte = byName("Acolyte's Ruddy Mantle")
 check("Acolyte's Ruddy Mantle is cloth, not plate", acolyte and acolyte.material == "Cloth")

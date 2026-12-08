@@ -47,11 +47,14 @@ Click your spec name at the top to see all specializations and switch between th
 
 - **Everything on one screen**: categories on the left, the items in the middle, a preview on the right. No
   more flipping through pages of 9 items.
-- **Filters you can see.** Pick a category (Mounts, Pets, Tamed pets, Weapons, Armor, ...), then narrow it down:
-  - weapon or armor type (Bow, Two-handed axe, Shoulder, ...) and armor material (Cloth, Leather, Mail, Plate),
+- **Filters you can see.** Pick a category (Mounts, Pets, Tamed pets, Weapons, Armor, Jewelry, ...), then narrow
+  it down:
+  - weapon or armor type (Bow, Two-handed axe, Shoulder, ...), armor material (Cloth, Leather, Mail, Plate), or
+    Neck / Ring / Trinket under Jewelry,
   - Owned / Not owned, **Heirloom**, **Vanity**, **I can afford**, and **Hide not sold** (on by default).
   - Filters combine the way you expect, for example *Heirloom + Mail + Shoulder*.
   - Every active filter shows as a little tag you can click away, or use **Clear all**.
+  - When **Hide not sold** hides some of your search results, the window says so and offers to show them.
 - **Search that finds more**: item names, descriptions and tooltip text. Search "experience" to find the
   heirlooms with an experience bonus.
 - **Heirlooms and Vanity items are easy to tell apart**: heirlooms keep their gold name, Vanity items are shown
@@ -143,8 +146,10 @@ or the Vanity tab directly.
 - **Respecs and purchases cost what they cost in the default window**: Runes of Ascension for respecs, Bazaar
   Tokens for Vanity items. You always get the game's confirmation first.
 - **The first time you open the Vanity tab** after logging in, the collection may need a few seconds to load
-  (it starts loading quietly shortly after you log in). The first time ever, item details for armor take
-  about a minute to arrive; after that the game remembers them.
+  (it starts loading quietly shortly after you log in). The first time, item details (armor type, tooltip text
+  for the search) take a minute or two to arrive from the server. Conquest of Azeroth clears the game's item
+  cache at every start, so Advancement Plus keeps those details itself: from the next login on, filters and
+  tooltip search work right away. When the server is slow, the window shows how many items are still waiting.
 - **Switching specialization slots** casts the slot's spell, so stand still. It doesn't work in combat.
 - **In the Wardrobe** you can only apply looks you have collected; the others can be previewed.
 - **Not affiliated** with the Conquest of Azeroth team.

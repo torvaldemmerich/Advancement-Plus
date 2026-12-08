@@ -261,7 +261,14 @@ function PreviewMixin:RenderAction(item)
         self.autoDeliver:Show()
     else
         a:Hide()
-        self.note:SetText("Not sold for Bazaar Tokens. Found in the world (drop or reward).")
+        if VData.IsHeirloom(item) then
+            -- heirlooms also come in Bazaar caches (e.g. Tiraxis's Experience Heirloom Cache); the collection
+            -- data does not list cache contents
+            self.note:SetText("Not sold on its own. May come in a Bazaar Tokens cache (such as Tiraxis's heirloom "
+                .. "caches), or as a drop or reward.")
+        else
+            self.note:SetText("Not sold for Bazaar Tokens. Found in the world (drop or reward).")
+        end
         T.SetTextColor(self.note, T.c.muted)
     end
     a:Repaint()

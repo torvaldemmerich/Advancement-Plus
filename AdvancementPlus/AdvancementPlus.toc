@@ -1,7 +1,7 @@
 ## Interface: 30300
 ## Title: Advancement Plus
 ## Notes: A better Character Advancement window for Conquest of Azeroth: talents, specializations and the Vanity collection.
-## Version: 0.9.9
+## Version: 0.9.10
 ## SavedVariables: AdvancementPlusDB
 
 Core.lua

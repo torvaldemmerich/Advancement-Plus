@@ -302,7 +302,14 @@ function VUI:CreateFilterBar()
     self.elsewhere.link = T.Text(self.elsewhere, 12, T.c.accentHi, T.font.bold)
     self.elsewhere.link:SetPoint("LEFT", self.elsewhere.text, "RIGHT", 8, 0)
     self.elsewhere.link:SetText("Search everywhere")
-    self.elsewhere:SetScript("OnClick", function() VUI:ClearAll(true) end)
+    self.elsewhere:SetScript("OnClick", function(b)
+        if b.onlyUnsold then
+            Filter().hideUnsold = false
+            VUI:Refresh()
+        else
+            VUI:ClearAll(true)
+        end
+    end)
 end
 
 local function ChipPool(pool, parent, i, height)
@@ -354,7 +361,7 @@ function VUI:RenderFilterBar(f, resultCount, chipCounts)
     local group = VData.GROUPS[f.category]
     local used = 0
     if group then
-        self.subLabel:SetText(f.category == "Armor" and "SLOT" or "TYPE")
+        self.subLabel:SetText((f.category == "Armor" or f.category == "Jewelry") and "SLOT" or "TYPE")
         self.subLabel:ClearAllPoints()
         self.subLabel:SetPoint("TOPLEFT", bar, "TOPLEFT", 14, y - 7)
         self.subLabel:Show()
@@ -410,12 +417,16 @@ function VUI:RenderFilterBar(f, resultCount, chipCounts)
 
     -- Result count + active filter pills + Clear all
     local loading = VData.PendingCount()
-    local tips = strtrim(self.search or "") ~= "" and VData.TooltipPending() or 0
+    local searching = strtrim(self.search or "") ~= ""
     local status = ""
     if loading > 0 then
-        status = "  ·  loading item details (" .. loading .. ")"
-    elseif tips > 0 then
-        status = "  ·  reading tooltips (" .. tips .. ")"
+        local slow = VData.SlowCount()
+        status = "  ·  loading item details (" .. Number(loading)
+            .. (slow > 0 and (", " .. Number(slow) .. " waiting on the server") or "") .. ")"
+    elseif searching then
+        -- items without their tooltip text yet cannot match a search on it
+        local left = VData.UnresolvedCount() + VData.TooltipPending()
+        if left > 0 then status = "  ·  still reading " .. Number(left) .. " items, more matches may appear" end
     end
     self.resultText:SetText((resultCount == 1 and "1 item" or (Number(resultCount) .. " items")) .. status)
     self.resultText:ClearAllPoints()
@@ -468,9 +479,22 @@ function VUI:RenderFilterBar(f, resultCount, chipCounts)
     y = py - 30
 
     local hidden = self.hiddenMatches or 0
+    local unsold = self.unsoldHidden or 0
     if hidden > 0 then
-        self.elsewhere.text:SetText(hidden == 1 and "1 more match outside your filters"
-            or (Number(hidden) .. " more matches outside your filters"))
+        local text
+        if unsold > 0 and unsold == hidden then
+            -- only "Hide not sold" hides them: say so, and offer to untick it
+            text = (unsold == 1 and "1 match is" or (Number(unsold) .. " matches are")) .. " hidden by Hide not sold"
+            self.elsewhere.link:SetText("Show them")
+            self.elsewhere.onlyUnsold = true
+        else
+            text = hidden == 1 and "1 more match outside your filters"
+                or (Number(hidden) .. " more matches outside your filters")
+            if unsold > 0 then text = text .. " (" .. Number(unsold) .. " hidden by Hide not sold)" end
+            self.elsewhere.link:SetText("Search everywhere")
+            self.elsewhere.onlyUnsold = nil
+        end
+        self.elsewhere.text:SetText(text)
         self.elsewhere:SetWidth(self.elsewhere.text:GetStringWidth() + self.elsewhere.link:GetStringWidth() + 12)
         self.elsewhere:ClearAllPoints()
         self.elsewhere:SetPoint("TOPLEFT", bar, "TOPLEFT", 14, y + 2)
@@ -497,7 +521,7 @@ function VUI:Refresh()
         return
     end
     self.list.empty:SetText("Nothing matches these filters.")
-    local items, counts, chips, searchTotal = VData.Apply(f)
+    local items, counts, chips, searchTotal, unsoldHidden = VData.Apply(f)
     self.items = items
 
     -- header
@@ -515,6 +539,7 @@ function VUI:Refresh()
     end
 
     self.hiddenMatches = searchTotal and (searchTotal - #items) or 0
+    self.unsoldHidden = unsoldHidden or 0
     self:RenderFilterBar(f, #items, chips)
 
     -- keep the selection if it is still listed, else pick the first item
@@ -554,7 +579,7 @@ function VUI:RenderLoading(f)
         b.count:SetText("")
         self:PaintCategory(b)
     end
-    self.hiddenMatches = 0
+    self.hiddenMatches, self.unsoldHidden = 0, 0
     self:RenderFilterBar(f, 0, { subs = {}, materials = {} })
     self.list.empty:SetText(text)
     self.list:SetItems({}, nil)

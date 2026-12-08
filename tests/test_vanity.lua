@@ -104,8 +104,13 @@ function GetAuctionItemSubClasses(class)
 end
 local tipLines = { [5] = { "Binds to account", "Equip: Experience gained is increased by 10%." } }
 local shownTip
+local frames = {}
 function CreateFrame(kind, name)
-    local f = { Hide = function() end, Show = function() end, SetScript = function() end }
+    local f = { scripts = {}, shown = false }
+    f.Hide = function(self) self.shown = false end
+    f.Show = function(self) self.shown = true end
+    f.SetScript = function(self, event, fn) self.scripts[event] = fn end
+    frames[#frames + 1] = f
     if kind == "GameTooltip" then
         f.SetOwner = function() end
         f.ClearLines = function() shownTip = {} end
@@ -226,7 +231,7 @@ check("the kit is found by search", names(run({ search = "dark ranger general" }
 
 -- tooltip search
 check("tooltips queued for items with cached data (2)", V.TooltipPending() == 2, V.TooltipPending())
-check("armor without data counts as loading", V.PendingCount() == 5, V.PendingCount()) -- 4, 6, 7, 8 armor + 10 heirloom
+check("armor without data counts as loading", V.PendingCount() == 6, V.PendingCount()) -- 4, 6, 7, 8 armor + 10 heirloom + 11 Convenience
 V.ReadTooltips(1000)
 check("all queued tooltips read", V.TooltipPending() == 0, V.TooltipPending())
 check("search finds tooltip text (experience)", names(run({ search = "experience" })) == "5", names(run({ search = "experience" })))
@@ -237,6 +242,75 @@ check("dump: every item with raw fields", dump and dump.count == #DATA and dump.
 check("dump: field list and owned check", #dump.fields > 5 and dump.items[11].ownedCheck == false and dump.items[11].raw.owned == true)
 check("dump: item info and addon view", dump.items[12].info.subclass == "Cloth" and dump.items[12].addon.material == "Cloth")
 check("dump: stored in saved variables", ns.db.vanityDump == dump)
+
+-- Saved item details: a new session with an empty item cache (CoA Core wipes Cache/WDB) uses them at once
+local saved = ns.db.vanityItems and ns.db.vanityItems.items
+check("item details saved with their tooltip text", saved and saved[5] and saved[5].m == "Plate" and saved[5].t:find("experience"))
+local function NewSession(version)
+    for k in pairs(itemInfo) do itemInfo[k] = nil end -- the game's item cache is empty again
+    for i = #frames, 1, -1 do frames[i] = nil end
+    local ns2 = { db = ns.db, version = version }
+    assert(loadfile("AdvancementPlus/Vanity/Data.lua"))("AdvancementPlus", ns2)
+    ns2.VanityData.Load()
+    return ns2.VanityData
+end
+local V2 = NewSession()
+local function run2(changes)
+    local f = V2.NewFilter()
+    f.hideUnsold = false
+    for k, v in pairs(changes or {}) do f[k] = v end
+    return (V2.Apply(f))
+end
+check("next session: tooltip search works before any item data arrives", names(run2({ search = "experience" })) == "5",
+    names(run2({ search = "experience" })))
+check("next session: saved material used (5 is Plate)", names(run2({ category = "Armor", materials = { Plate = true } })):find("5", 1, true))
+check("next session: saved items are not counted as loading", V2.PendingCount() == 6, V2.PendingCount()) -- 12 and 5 saved
+check("saved details are dropped with a new addon version", (function()
+    local V3 = NewSession("next")
+    return V3.Get(5) and not V3.Get(5).resolved
+end)())
+
+-- Slow server: items that time out are asked again, and are not counted as done until the last try
+local V4 = NewSession()
+local function RunFor(seconds)
+    for _ = 1, math.floor(seconds / 0.05 + 0.5) do
+        for _, f in ipairs(frames) do
+            if f.shown and f.scripts.OnUpdate then f.scripts.OnUpdate(f, 0.05) end
+        end
+    end
+end
+local before = V4.PendingCount()
+RunFor(11)
+check("timed-out items still count as loading", V4.PendingCount() == before, V4.PendingCount() .. " of " .. before)
+check("...and show as waiting on the server", V4.SlowCount() > 0, V4.SlowCount())
+itemInfo[4] = { "Polished Breastplate of Valor", "Plate", "INVTYPE_CHEST" } -- the server answers at last
+RunFor(15)
+check("a retried item resolves", V4.Get(4).resolved and V4.PendingCount() < before, V4.PendingCount())
+RunFor(120)
+check("after the last try the rest count as done", V4.PendingCount() == 0 and V4.UnresolvedCount() == 0,
+    V4.PendingCount() .. " / " .. V4.UnresolvedCount())
+
+-- Jewelry: rings, necks and trinkets are filed under Convenience; their equip slot moves them to Jewelry
+local ring = { id = 9001, group = Enum.VanityCategory.Convenience, quality = 7, price = 0 }
+itemInfo[9001] = { "Band of the Test", "Miscellaneous", "INVTYPE_FINGER" }
+DATA[9001] = { 9001, "Band of the Test", 7 }
+check("a ring resolves to Jewelry", V.Resolve(ring) and ring.kind == "Jewelry" and ring.slot == "Finger")
+check("...listed under Jewelry, not Convenience", V.InCategory(ring, "Jewelry") and not V.InCategory(ring, "Convenience"))
+check("...with the Ring type", V.ItemHas(ring, "Jewelry", "Finger") and V.TypeText(ring) == "Jewelry  ·  Ring", V.TypeText(ring))
+
+-- Before its data arrives, a ring the client knows the inventory type of (11) is already under Jewelry
+GetItemInventoryType = function(id) if id == 11 then return 11 end return 0 end
+local V5 = NewSession("guess")
+local whistle = V5.Get(11)
+check("inventory type files an uncached ring under Jewelry", whistle and not whistle.resolved and V5.InCategory(whistle, "Jewelry")
+    and not V5.InCategory(whistle, "Convenience"))
+GetItemInventoryType = nil
+
+-- "Hide not sold" hiding search matches is reported on its own
+local _, _, _, total, unsold = V.Apply((function()
+    local f = V.NewFilter() f.search = "draconic" return f
+end)())
+check("matches hidden only by Hide not sold are counted", total == 1 and unsold == 1, tostring(total) .. "/" .. tostring(unsold))
 
 print(failures == 0 and "ALL PASSED" or (failures .. " FAILED"))
 os.exit(failures == 0 and 0 or 1)

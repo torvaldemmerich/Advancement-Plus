@@ -19,7 +19,7 @@ local SUB_LABEL = {
     Axe1H = "Axe 1H", Axe2H = "Axe 2H", Sword1H = "Sword 1H", Sword2H = "Sword 2H", Mace1H = "Mace 1H",
     Mace2H = "Mace 2H", FishingPole = "Fishing pole", OffHand = "Off-hand",
     Whistle = "Whistles", SummonStone = "Summoning stones", Vellum = "Vellums", Warhorn = "Warhorns",
-    Lodestone = "Lodestones",
+    Lodestone = "Lodestones", Finger = "Ring",
 }
 local GROUPS = {
     Weapons = { prefix = 0x100000, order = { "Axe1H", "Axe2H", "Sword1H", "Sword2H", "Mace1H", "Mace2H", "Dagger", "Fist",
@@ -30,12 +30,14 @@ local GROUPS = {
     Miscellaneous = { prefix = 0x800000, order = { "Shirt", "Tabard", "Backpack", "Illusion" } },
     -- Enum.VanityCategory.TamedPets (further down in SharedXML/Enum.lua): hunter-style pet items
     TamedPets = { prefix = 0x1000000, order = { "Whistle", "SummonStone", "Vellum", "Warhorn", "Lodestone" } },
+    -- not a collection category (the collection files these under Convenience): known from the item's equip slot
+    Jewelry = { prefix = 0, order = { "Neck", "Finger", "Trinket" } },
 }
 VData.GROUPS = GROUPS
 
 -- Sidebar order. "-" is a divider.
 VData.CATEGORIES = { "All", "Favourites", "-", "Mounts", "Pets", "TamedPets", "Toys", "Convenience", "Consumable", "Seasonal",
-    "AzzarFaire", "-", "Weapons", "Armor", "Spells", "Miscellaneous" }
+    "AzzarFaire", "-", "Weapons", "Armor", "Jewelry", "Spells", "Miscellaneous" }
 VData.LABEL = { AzzarFaire = "Azzar Faire", Consumable = "Consumables", Miscellaneous = "Misc", TamedPets = "Tamed pets" }
 
 function VData.SubLabel(key) return SUB_LABEL[key] or key end
@@ -61,7 +63,9 @@ local EQUIP_SLOT = {
     INVTYPE_HEAD = "Head", INVTYPE_SHOULDER = "Shoulder", INVTYPE_CHEST = "Chest", INVTYPE_ROBE = "Chest",
     INVTYPE_WAIST = "Waist", INVTYPE_LEGS = "Legs", INVTYPE_FEET = "Feet", INVTYPE_WRIST = "Wrist",
     INVTYPE_HAND = "Hands", INVTYPE_CLOAK = "Back",
+    INVTYPE_NECK = "Neck", INVTYPE_FINGER = "Finger", INVTYPE_TRINKET = "Trinket",
 }
+local JEWELRY = { Neck = true, Finger = true, Trinket = true }
 -- Localized subclass names come from the auction categories (same order on every locale); the English names
 -- (as seen in the vanity dump) are the fallback.
 local ARMOR_KEYS = { [2] = { "Cloth", "Cloth" }, [3] = { "Leather", "Leather" }, [4] = { "Mail", "Mail" },
@@ -90,6 +94,69 @@ end
 
 local ComputeCats -- categories are cached per item (defined below); Resolve updates them
 
+local function SetKind(item)
+    if item.weapon then
+        item.kind = "Weapons"
+    elseif item.material and item.slot then
+        item.kind = "Armor"
+    elseif item.slot and JEWELRY[item.slot] then
+        item.kind = "Jewelry"
+    else
+        item.kind = nil
+    end
+end
+
+-- Before an item's own data arrives, the client may already know its inventory type (Ascension's
+-- GetItemInventoryType): enough to file rings, necks and trinkets under Jewelry at once.
+local JEWELRY_INVTYPE = { [2] = "Neck", [11] = "Finger", [12] = "Trinket" }
+local function GuessSlot(item)
+    if item.slot or type(GetItemInventoryType) ~= "function" then return end
+    local ok, invType = pcall(GetItemInventoryType, item.id)
+    local slot = ok and JEWELRY_INVTYPE[invType]
+    if slot then
+        item.slot = slot
+        SetKind(item)
+    end
+end
+
+-- Saved item details ------------------------------------------------------------------
+-- CoA Core clears the game's item cache (Cache/WDB) at every start, so each session would ask the server for every
+-- item again. What the addon reads from an item (name, quality, material, slot, tooltip text) is kept in the saved
+-- variables and used at once next session; it is renewed weekly and with each addon version.
+local STORE_DAYS = 7
+
+local function Store()
+    local db = ns.db
+    if not db then return nil end
+    local now = time and time() or 0
+    local s = db.vanityItems
+    if type(s) ~= "table" or type(s.items) ~= "table" or s.version ~= ns.version or now - (s.at or 0) > STORE_DAYS * 86400 then
+        s = { version = ns.version, at = now, items = {} }
+        db.vanityItems = s
+    end
+    return s.items
+end
+
+local function SaveItem(item)
+    local store = item.resolved and item.ltip and Store()
+    if not store then return end
+    store[item.id] = { n = item.name, q = item.quality, m = item.material, s = item.slot, w = item.weapon, t = item.ltip }
+end
+
+-- Fills an item from the saved details. Returns true when there were any.
+local function FromStore(item)
+    local store = Store()
+    local rec = store and store[item.id]
+    if type(rec) ~= "table" then return false end
+    if rec.n then item.name, item.lname = rec.n, strlower(rec.n) end
+    if rec.q then item.quality = rec.q end
+    item.material, item.slot, item.weapon = rec.m, rec.s, rec.w
+    SetKind(item)
+    item.ltip = rec.t
+    item.resolved, item.fromStore = true, true
+    return true
+end
+
 -- Reads the item's own data when cached. Returns true once resolved. Sets:
 --   kind     "Armor" | "Weapons" | nil   (heirlooms are filed under Convenience only, without armor/weapon tags)
 --   material Cloth | Leather | Mail | Plate;  slot  Head | Shoulder | ...;  weapon  Axe1H | Bow | Shield | OffHand ...
@@ -110,11 +177,7 @@ local function Resolve(item)
     item.material = armor
     item.slot = equipLoc and EQUIP_SLOT[equipLoc] or nil
     item.weapon = weapon
-    if weapon then
-        item.kind = "Weapons"
-    elseif armor and item.slot then
-        item.kind = "Armor"
-    end
+    SetKind(item)
     if item.cats and ComputeCats then ComputeCats(item) end -- the kind can move it to Armor / Weapons
     VData.subCountsValid = false -- the type chips' totals can change
     return true
@@ -137,6 +200,7 @@ local function ItemHas(item, group, key)
     if group == "Weapons" and item.weapon then
         return item.weapon == key
     end
+    if group == "Jewelry" then return item.slot == key end
     return HasSub(item, SubFlag(group, key))
 end
 VData.ItemHas = ItemHas
@@ -157,11 +221,14 @@ end
 -- Asks the client for uncached items. Armor goes first (its material and slot come from the item; the collection's
 -- tags are often wrong), the rest follows for the tooltip search. Requests are spaced (about 20 per second, the
 -- game's own window throttles too); at most a few are in flight and only those are checked each tick.
+-- An item the server does not answer within GIVE_UP seconds waits (10 s, then 20 s) and is asked again, up to
+-- MAX_TRIES times; only then does it count as done without data.
 local queue = {}       -- items to request, worked from the end (armor is pushed last, so it goes first)
 local inflight = {}    -- requested, waiting for the data: { item, since }
+local later = {}       -- timed out, to ask again: { item, at }
 local priorityLeft = 0 -- armor items still without data (what the window shows as "loading item details")
 local onResolved = nil
-local MAX_INFLIGHT, GIVE_UP = 8, 10
+local MAX_INFLIGHT, GIVE_UP, MAX_TRIES = 8, 10, 3
 local cacher = CreateFrame("Frame")
 cacher:Hide()
 cacher.wait, cacher.clock = 0, 0
@@ -189,10 +256,25 @@ cacher:SetScript("OnUpdate", Guarded("loading item details", function(self, elap
     local any = false
     for i = #inflight, 1, -1 do
         local entry = inflight[i]
-        if Resolve(entry[1]) or self.clock - entry[2] > GIVE_UP then
+        local item = entry[1]
+        if Resolve(item) then
             table.remove(inflight, i)
-            Done(entry[1])
+            Done(item)
             any = true
+        elseif self.clock - entry[2] > GIVE_UP then
+            table.remove(inflight, i)
+            item.tries = (item.tries or 0) + 1
+            any = true -- the window shows how many are waiting on the server
+            if item.tries < MAX_TRIES then
+                later[#later + 1] = { item, self.clock + GIVE_UP * 2 ^ (item.tries - 1) }
+            else
+                Done(item) -- no answer after several tries: counted as done, asked again next session
+            end
+        end
+    end
+    for i = #later, 1, -1 do
+        if later[i][2] <= self.clock then
+            queue[#queue + 1] = table.remove(later, i)[1]
         end
     end
     -- next request (skipping items that became cached meanwhile)
@@ -208,11 +290,23 @@ cacher:SetScript("OnUpdate", Guarded("loading item details", function(self, elap
         end
     end
     if any and onResolved then onResolved() end
-    if #queue == 0 and #inflight == 0 then self:Hide() end
+    if #queue == 0 and #inflight == 0 and #later == 0 then self:Hide() end
 end, function() priorityLeft = 0 end))
 
 -- Armor items whose own data has not arrived yet (the rest loads quietly in the background).
 function VData.PendingCount() return math.max(0, priorityLeft) end
+
+-- Of those, how many the server has not answered yet (waiting to be asked again).
+function VData.SlowCount()
+    local n = 0
+    for _, entry in ipairs(later) do
+        if entry[1].priority then n = n + 1 end
+    end
+    return n
+end
+
+-- All items still without their own data (the tooltip search cannot see their text yet).
+function VData.UnresolvedCount() return #queue + #inflight + #later end
 
 -- fn runs (at most every 0.1 s) while item data arrives, so the window can refresh.
 function VData.OnItemData(fn) onResolved = fn end
@@ -243,6 +337,7 @@ local function ReadTooltip(item)
         if item.tipTries < 5 then return false end
     end
     item.ltip = strlower(table.concat(lines, " "))
+    SaveItem(item)
     return true
 end
 
@@ -422,11 +517,22 @@ local function LoadStep(st)
     for i = st.index, last do
         local item = items[i]
         if Resolve(item) then
+            if not item.ltip then
+                local store = Store()
+                local rec = store and store[item.id]
+                item.ltip = type(rec) == "table" and rec.t or nil
+            end
             ComputeCats(item)
             QueueTooltip(item)
-        else
+        elseif FromStore(item) then
             ComputeCats(item)
-            if band(item.group, GROUPS.Armor.prefix) ~= 0 or item.quality == HEIRLOOM_QUALITY then
+        else
+            GuessSlot(item)
+            ComputeCats(item)
+            -- armor, heirlooms and Convenience (where jewelry and heirloom gear are filed) first: their own data
+            -- moves them to Armor / Weapons / Jewelry
+            if band(item.group, GROUPS.Armor.prefix) ~= 0 or item.quality == HEIRLOOM_QUALITY
+                or item.cats.Convenience then
                 item.priority = true
                 priorityLeft = priorityLeft + 1
                 st.first[#st.first + 1] = item
@@ -447,6 +553,7 @@ local function Begin()
     wipe(byId)
     wipe(queue)
     wipe(inflight)
+    wipe(later)
     wipe(tipQueue)
     priorityLeft = 0
     loadState = { phase = "query", offset = 0, filter = 0, categories = nil }
@@ -607,7 +714,8 @@ end
 
 -- Everything except the category. textMatch: the item matches the search text (computed once per item).
 -- ignoreMaterials: used for the material chip counts (what each chip would show with everything else applied).
-local function PassesOthers(item, f, tokens, textMatch, ignoreMaterials)
+-- ignoreUnsold: used to count search matches hidden only by "Hide not sold".
+local function PassesOthers(item, f, tokens, textMatch, ignoreMaterials, ignoreUnsold)
     if f.own == "owned" and not item.owned then return false end
     if f.own == "unowned" and item.owned then return false end
     -- quality chips: Heirloom and Vanity widen each other (one group)
@@ -615,7 +723,7 @@ local function PassesOthers(item, f, tokens, textMatch, ignoreMaterials)
         local quality = (f.heirloom and VData.IsHeirloom(item)) or (f.vanity and VData.IsVanity(item))
         if not quality then return false end
     end
-    if f.hideUnsold and not item.owned and item.price <= 0 then return false end
+    if f.hideUnsold and not ignoreUnsold and not item.owned and item.price <= 0 then return false end
     if f.afford and (item.owned or item.price <= 0 or item.price > tokens) then return false end
     if not ignoreMaterials and next(f.materials) and not AnyMatch(item, "Armor", f.materials) then return false end
     return textMatch
@@ -644,6 +752,7 @@ local SORTS = {
 --   chips   { subs = { [key] = n }, materials = { [key] = n } }: how many items each chip would show with every
 --           other filter applied (so a chip's number matches what clicking it gives)
 --   searchTotal  with a search text: how many items match the text alone, whatever the other filters (else nil)
+--   unsoldHidden with a search text: matches in this view hidden only by "Hide not sold"
 function VData.Apply(f)
     local tokens = VData.Tokens()
     local query = strtrim(f.search or "") ~= "" and strlower(strtrim(f.search)) or nil
@@ -661,6 +770,7 @@ function VData.Apply(f)
         for _, key in ipairs(GROUPS[group].order) do chips.subs[key] = 0 end
     end
     local searchTotal = query and 0 or nil
+    local unsoldHidden = 0
     for _, item in ipairs(items) do
         local textMatch = true
         if query then
@@ -691,11 +801,14 @@ function VData.Apply(f)
                     if ItemHas(item, group, key) then chips.subs[key] = n + 1 end
                 end
                 if inSubs then result[#result + 1] = item end
+            elseif query and inSubs and f.hideUnsold and textMatch and not item.owned and item.price <= 0
+                and PassesOthers(item, f, tokens, textMatch, false, true) then
+                unsoldHidden = unsoldHidden + 1
             end
         end
     end
     table.sort(result, SORTS[f.sort] or SORTS.name)
-    return result, counts, chips, searchTotal
+    return result, counts, chips, searchTotal, unsoldHidden
 end
 
 -- Number of items per type chip of a group, over the whole collection (decides which chips exist). Cached: it
