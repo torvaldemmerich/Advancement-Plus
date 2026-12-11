@@ -17,7 +17,7 @@ read_globals = {
     "C_VanityCollection", "wipe", "C_Hook", "BreakUpLargeNumbers", "bit", "Item", "GetItemQualityColor", "GetItemInfo",
     "ItemData", "GetCursorPosition", "GetAuctionItemSubClasses", "TryCacheItem", "date", "GetTime",
     "C_Appearance", "C_AppearanceCollection", "C_AppearanceOutfit", "AppearanceUtil", "C_ItemSet", "WARDROBE_MODEL_SETUP",
-    "WARDROBE_MODEL_SETUP_GEAR", "GetInventoryItemID", "INVSLOT_MAINHAND", "SetModelApplyComponents", "RunNextFrame",
+    "WARDROBE_MODEL_SETUP_GEAR", "GetInventoryItemID", "GetInventoryItemTexture", "INVSLOT_MAINHAND", "SetModelApplyComponents", "RunNextFrame",
     "GetItemIcon", "TRANSMOG_AVAILABLE_ON_WEB", "TRANSMOG_AVAILABLE_ON_BAZAAR", "C_UICamera", "GetItemInventoryType",
     "INVTYPE_INDEX_TO_SLOT",
     "Const", "Enum", "Collections", "IsCustomClass", "Internal_CopyToClipboard", "LineMixin", "Mixin",

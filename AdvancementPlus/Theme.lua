@@ -345,6 +345,37 @@ function T.EditBox(parent, width, height, placeholder)
     e:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
     e:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
     e.UpdatePlaceholder = UpdatePlaceholder
+
+    -- An "x" at the end clears the text (shown while there is text). A small watcher shows it, so callers can
+    -- set their own OnTextChanged freely. Clearing goes through OnTextChanged like typing; focus is left as it is.
+    e:SetTextInsets(10, 28, 0, 0)
+    local clear = CreateFrame("Button", nil, e)
+    clear:SetSize(22, 22)
+    clear:SetPoint("RIGHT", -4, 0)
+    clear.text = T.Text(clear, 13, T.c.muted, T.font.bold)
+    clear.text:SetPoint("CENTER", 0, 1)
+    clear.text:SetText("x")
+    clear:SetScript("OnEnter", function(b)
+        T.SetTextColor(b.text, T.c.bright)
+        GameTooltip:SetOwner(b, "ANCHOR_TOP")
+        GameTooltip:SetText("Clear", 1, 1, 1)
+        GameTooltip:Show()
+    end)
+    clear:SetScript("OnLeave", function(b)
+        T.SetTextColor(b.text, T.c.muted)
+        GameTooltip:Hide()
+    end)
+    clear:SetScript("OnClick", function()
+        e:SetText("")
+        UpdatePlaceholder(e)
+    end)
+    clear:Hide()
+    local watcher = CreateFrame("Frame", nil, e)
+    watcher:SetScript("OnUpdate", function()
+        local has = e:GetText() ~= ""
+        if has ~= clear:IsShown() then T.Shown(clear, has) end
+    end)
+    e.clearButton = clear
     return e
 end
 

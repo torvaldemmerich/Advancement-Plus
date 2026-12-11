@@ -2,7 +2,7 @@
 local ADDON, ns = ...
 AdvancementPlus = ns
 ns.name = ADDON
-ns.version = "0.9.10"
+ns.version = "0.9.11"
 
 BINDING_HEADER_COAPLANNER = "Advancement Plus"
 BINDING_NAME_COAPLANNER_TOGGLE = "Toggle Advancement Plus"
@@ -13,6 +13,8 @@ local DEFAULTS = {
     point = nil,          -- { point, relativePoint, x, y }
     replaceDefault = false,
     replaceAsked = false, -- the welcome dialog offering "replace" was answered
+    welcomeShown = false, -- the welcome screen was shown once
+    rememberFilters = false, -- keep Vanity / Wardrobe filters and search when the window reopens
 }
 
 local eventFrame = CreateFrame("Frame")
@@ -84,6 +86,7 @@ local function ShowHelp()
     ns.Print("/adv wardrobe - open the Wardrobe")
     ns.Print("/adv vanitydump - save the raw Vanity data for troubleshooting (/adv vanitydump clear removes it)")
     ns.Print("/adv wardrobedump - save the raw Wardrobe data for troubleshooting (/adv wardrobedump clear removes it)")
+    ns.Print("/adv welcome - show the welcome screen again")
     ns.Print("/adv classic - open the default Character Advancement window")
     ns.Print("/adv debug - print what the addon reads from the game")
 end
@@ -109,6 +112,8 @@ SlashCmdList.COAPLANNER = function(msg)
         else
             ns.Print("Usage: /adv replace on|off")
         end
+    elseif command == "welcome" then
+        ns.UI:ShowWelcome()
     elseif command == "vanity" then
         ns.VanityUI:Toggle()
     elseif command == "wardrobe" then

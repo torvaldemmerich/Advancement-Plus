@@ -170,7 +170,13 @@ function WModels.ShowCharacter(model, previews)
     model:SetUnit("player")
     for _, p in ipairs(WData.PendingList()) do
         local info = WData.Info(p.id)
-        if info.displayType == "APPEARANCE_DISPLAY_TYPE_ITEM" and info.displayID then model:TryOn(info.displayID) end
+        if info.reset then
+            -- back to the item's own look: try the equipped item on (it shows without the look on it)
+            local itemID = WData.EquippedItem(p.category)
+            if itemID then model:TryOn(itemID) end
+        elseif info.displayType == "APPEARANCE_DISPLAY_TYPE_ITEM" and info.displayID then
+            model:TryOn(info.displayID)
+        end
     end
     for _, info in ipairs(previews or {}) do TryOnLook(model, model.token, info) end
 end

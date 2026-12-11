@@ -112,8 +112,9 @@ function UI:Create()
     self.close:SetScript("OnClick", function() f:Hide() end)
     self.close.tooltipTitle = "Close"
 
+    local settings = self:SettingsButton(header, self.close)
     self.classicButton = T.Button(header, 76, 36, "Classic", "secondary")
-    self.classicButton:SetPoint("RIGHT", self.close, "LEFT", -8, 0)
+    self.classicButton:SetPoint("RIGHT", settings, "LEFT", -8, 0)
     self.classicButton:SetScript("OnClick", function() UI:OpenClassic() end)
     self.classicButton.tooltipTitle = "Default window"
     self.classicButton.tooltipText = "Open the default Character Advancement window."
@@ -181,10 +182,12 @@ function UI:Create()
     f:SetScript("OnShow", function()
         UI.view = Api.IsAvailable() and Api.ActiveSpecID() and "talents" or "specs"
         UI.flashPoints = true -- the next talent render flashes the trees with points left
+        if ns.db and not ns.db.rememberFilters then UI:ResetFilters() end
         UI:SetTab(UI.tab or (ns.db and ns.db.tab) or "talents")
         PlaySound("igCharacterInfoOpen")
     end)
     f:SetScript("OnHide", function()
+        if UI.settings then UI.settings:Hide() end
         UI.share:Close()
         UI.slotsMenu:Hide()
         PlaySound("igCharacterInfoClose")
@@ -240,7 +243,7 @@ function UI:ApplyScale()
             f:SetPoint("CENTER", UIParent, "BOTTOMLEFT", x, y)
             if ns.db then ns.db.point = { "CENTER", "BOTTOMLEFT", x, y } end
         end
-        if self.scaleSlider then self.scaleSlider:SetValue(math.floor(scale * 100 + 0.5)) end
+        self:UpdateSettings()
     end
 end
 
@@ -410,49 +413,6 @@ function UI:CreateTabs()
         self.tabs[i] = b
     end
 
-    -- While the Talents key still opens the default window: a check box to switch it (same as /adv replace on).
-    -- It stays for the rest of the session once used, so it can be unticked again.
-    -- Window scale under the window on the right; the Talents-key check box (when shown) sits to its left.
-    local scaleBox = CreateFrame("Frame", nil, self.frame)
-    scaleBox:SetSize(196, 18)
-    scaleBox:SetPoint("TOPRIGHT", self.frame, "BOTTOMRIGHT", -16, -8)
-    local scaleValue = T.Text(scaleBox, 11, T.c.light, T.font.bold)
-    scaleValue:SetPoint("RIGHT", 0, 0)
-    scaleValue:SetWidth(34)
-    scaleValue:SetJustifyH("RIGHT")
-    -- the window scales only when a drag ends: scaling mid-drag would move the slider under the cursor
-    local slider = T.Slider(scaleBox, 120, 50, 150, 5)
-    slider:SetPoint("RIGHT", scaleValue, "LEFT", -8, 0)
-    local scaleLabel = T.Text(scaleBox, 11, T.c.muted, T.font.body)
-    scaleLabel:SetPoint("RIGHT", slider, "LEFT", -8, 0)
-    scaleLabel:SetText("Scale")
-    slider.onChange = function(v) scaleValue:SetText(v .. "%") end
-    slider.onRelease = function(v)
-        if ns.db then ns.db.scale = v / 100 end
-        UI:ApplyScale()
-    end
-    slider:SetScript("OnEnter", function(b)
-        GameTooltip:SetOwner(b, "ANCHOR_TOP")
-        GameTooltip:SetText("Window scale", 1, 1, 1)
-        GameTooltip:AddLine("Drag or use the mouse wheel. /adv scale 0.9 does the same.", nil, nil, nil, true)
-        GameTooltip:Show()
-    end)
-    slider:SetScript("OnLeave", function() GameTooltip:Hide() end)
-    self.scaleSlider = slider
-
-    local replace = T.Check(self.frame, "Open Advancement Plus with the Talents key (N)")
-    replace:SetPoint("RIGHT", scaleBox, "LEFT", -24, 0)
-    replace.onChange = function(on) UI:SetReplaceDefault(on) end
-    replace:SetScript("OnEnter", function(b)
-        GameTooltip:SetOwner(b, "ANCHOR_TOP")
-        GameTooltip:SetText("Talents key", 1, 1, 1)
-        GameTooltip:AddLine("Ticked: N opens this window. Unticked: N opens the default Character Advancement window. "
-            .. "/adv replace on|off does the same.", nil, nil, nil, true)
-        GameTooltip:Show()
-    end)
-    replace:SetScript("OnLeave", function() GameTooltip:Hide() end)
-    self.replaceCheck = replace
-    self:UpdateReplaceCheck()
 end
 
 -- From the other tabs, the Talents tab shows how many talent points are left to spend.
@@ -467,24 +427,117 @@ function UI:UpdateTalentsTab()
     tab.label:SetText(left > 0 and string.format("Talents  |cff35eebb%d|r", left) or "Talents")
 end
 
-function UI:UpdateReplaceCheck()
-    local check = self.replaceCheck
-    if not check then return end
-    local on = ns.db and ns.db.replaceDefault
-    check:SetChecked(on)
-    T.Shown(check, not on or self.replaceCheckUsed)
-end
-
--- One place for every way of switching (check box, welcome dialog, /adv replace).
+-- One place for every way of switching (settings, welcome screen, /adv replace).
 function UI:SetReplaceDefault(on)
     ns.db.replaceDefault = on and true or false
     ns.db.replaceAsked = true
-    self.replaceCheckUsed = true
     UI:UpdateReplaceDefault()
-    self:UpdateReplaceCheck()
+    self:UpdateSettings()
+end
+
+-- With "Remember filters and search" off, Vanity and Wardrobe start clean each time the window opens.
+function UI.ResetFilters(_)
+    if ns.VanityUI.ResetFilters then ns.VanityUI:ResetFilters() end
+    if ns.WardrobeUI.ResetFilters then ns.WardrobeUI:ResetFilters() end
+end
+
+-- Settings ---------------------------------------------------------------------
+-- A "Settings" button in each page's header opens one small panel under it.
+
+function UI.SettingsButton(_, header, rightOf)
+    local b = T.Button(header, 88, 36, "Settings", "secondary")
+    b:SetPoint("RIGHT", rightOf, "LEFT", -8, 0)
+    b:SetScript("OnClick", function(btn) UI:ToggleSettings(btn) end)
+    b.tooltipTitle = "Settings"
+    b.tooltipText = "Talents key, remembered filters, window scale and the welcome screen."
+    return b
+end
+
+local function Tip(region, title, text)
+    region:SetScript("OnEnter", function(b)
+        GameTooltip:SetOwner(b, "ANCHOR_RIGHT")
+        GameTooltip:SetText(title, 1, 1, 1)
+        GameTooltip:AddLine(text, nil, nil, nil, true)
+        GameTooltip:Show()
+    end)
+    region:SetScript("OnLeave", function() GameTooltip:Hide() end)
+end
+
+function UI:CreateSettings()
+    local p = T.Panel(self.frame, T.c.surface, T.c.border2, "round")
+    p:SetFrameStrata("DIALOG")
+    p:SetSize(360, 214)
+    p:EnableMouse(true)
+    p:Hide()
+    self.settings = p
+
+    local title = T.Text(p, 14, T.c.text, T.font.head)
+    title:SetPoint("TOPLEFT", 18, -16)
+    title:SetText("Settings")
+
+    local replace = T.Check(p, "Open Advancement Plus with the Talents key (N)")
+    replace:SetPoint("TOPLEFT", 18, -48)
+    replace.onChange = function(on) UI:SetReplaceDefault(on) end
+    Tip(replace, "Talents key", "Ticked: N opens this window. Unticked: N opens the default Character Advancement "
+        .. "window. /adv replace on|off does the same.")
+    self.replaceCheck = replace
+
+    local remember = T.Check(p, "Remember filters and search when reopening")
+    remember:SetPoint("TOPLEFT", replace, "BOTTOMLEFT", 0, -12)
+    remember.onChange = function(on) ns.db.rememberFilters = on end
+    Tip(remember, "Remember filters and search", "Unticked: Vanity and Wardrobe open with no filters and an empty "
+        .. "search every time. Favourites, the list or grid view and Hide not sold are always kept.")
+    self.rememberCheck = remember
+
+    local scaleLabel = T.Text(p, 11, T.c.light, T.font.body)
+    scaleLabel:SetPoint("TOPLEFT", remember, "BOTTOMLEFT", 0, -20)
+    scaleLabel:SetText("Window scale")
+    -- the window scales only when a drag ends: scaling mid-drag would move the slider under the cursor
+    local slider = T.Slider(p, 160, 50, 150, 5)
+    slider:SetPoint("LEFT", scaleLabel, "RIGHT", 12, 0)
+    local scaleValue = T.Text(p, 11, T.c.light, T.font.bold)
+    scaleValue:SetPoint("LEFT", slider, "RIGHT", 10, 0)
+    slider.onChange = function(v) scaleValue:SetText(v .. "%") end
+    slider.onRelease = function(v)
+        if ns.db then ns.db.scale = v / 100 end
+        UI:ApplyScale()
+    end
+    Tip(slider, "Window scale", "Drag or use the mouse wheel. /adv scale 0.9 does the same.")
+    self.scaleSlider = slider
+
+    local welcome = T.Button(p, 210, 30, "Show the welcome screen", "secondary")
+    welcome.labelSize, welcome.styleFont = 12, nil
+    welcome:Repaint()
+    welcome:SetPoint("BOTTOMLEFT", 18, 18)
+    welcome:SetScript("OnClick", function()
+        p:Hide()
+        UI:ShowWelcome()
+    end)
+end
+
+function UI:ToggleSettings(anchor)
+    if not self.settings then self:CreateSettings() end
+    local p = self.settings
+    if p:IsShown() and p.anchor == anchor then
+        p:Hide()
+        return
+    end
+    p.anchor = anchor
+    p:ClearAllPoints()
+    p:SetPoint("TOPRIGHT", anchor, "BOTTOMRIGHT", 0, -6)
+    self:UpdateSettings()
+    p:Show()
+end
+
+function UI:UpdateSettings()
+    if not (self.settings and ns.db) then return end
+    self.replaceCheck:SetChecked(ns.db.replaceDefault)
+    self.rememberCheck:SetChecked(ns.db.rememberFilters)
+    self.scaleSlider:SetValue(math.floor((ns.db.scale or 0.9) * 100 + 0.5))
 end
 
 function UI:SetTab(tab)
+    if self.settings then self.settings:Hide() end
     if tab == "vanity" and not ns.VanityData.IsAvailable() then tab = "talents" end
     if tab == "wardrobe" and not ns.WardrobeData.IsAvailable() then tab = "talents" end
     if tab ~= "vanity" and tab ~= "wardrobe" then tab = "talents" end
@@ -678,41 +731,125 @@ end
 
 -- First login with the addon: while "replace" is off, offer it once. It counts as asked as soon as it shows, so
 -- "Keep the default" (or the dialog being pushed away) never brings it back; the check box under the window stays.
-StaticPopupDialogs["ADVANCEMENTPLUS_WELCOME"] = {
-    text = "Welcome to |cff35eebbAdvancement Plus|r!\n\nOpen it with your Talents key (N) instead of the default "
-        .. "Character Advancement window?\n\nYou can change this any time with /adv replace on or off, "
-        .. "and /adv always opens it.",
-    button1 = "Use Advancement Plus",
-    button2 = "Keep the default",
-    OnShow = function() ns.db.replaceAsked = true end,
-    OnAccept = function()
-        UI:SetReplaceDefault(true)
-        ns.Print("Your Talents key now opens Advancement Plus. /adv replace off switches back.")
-    end,
-    OnCancel = function()
-        ns.Print("Keeping the default window. Type /adv to open Advancement Plus; the check box under it switches the Talents key.")
-    end,
-    timeout = 0,
-    whileDead = true,
-    hideOnEscape = false,
+-- Welcome screen ---------------------------------------------------------------
+-- Shown once (first login with the addon), and from Settings. Explains how to open it, what it does better than
+-- the default window, and where heirlooms come from.
+
+local WELCOME_W = 600
+local WELCOME_POINTS = {
+    { "Talents", "Talents you can learn glow blue and unspent points are hard to miss. "
+        .. "Search by name or tooltip text, see the respec cost before you apply, and share or import coa-core.org builds." },
+    { "Vanity", "The whole collection on one screen, with filters you can combine (type, material, Jewelry, Heirloom, "
+        .. "I can afford) and a search that reads tooltips (try \"experience\"). Your Bazaar Tokens are always in view." },
+    { "Wardrobe", "Your character with every slot around it and a grid of looks to try on. Right-click a slot to "
+        .. "undo a change or go back to your item's own look. Nothing changes until you click Apply." },
 }
 
-local function OfferReplace()
-    if ns.db.replaceDefault or ns.db.replaceAsked or not ToggleCollections then return end
+function UI:CreateWelcome()
+    local f = CreateFrame("Frame", "AdvancementPlusWelcome", UIParent)
+    T.Paint(f, T.c.window, T.c.border2, "round")
+    f:SetFrameStrata("DIALOG")
+    f:SetWidth(WELCOME_W)
+    f:SetPoint("CENTER", 0, 40)
+    f:EnableMouse(true)
+    f:SetMovable(true)
+    f:RegisterForDrag("LeftButton")
+    f:SetScript("OnDragStart", f.StartMoving)
+    f:SetScript("OnDragStop", f.StopMovingOrSizing)
+    f:Hide()
+    tinsert(UISpecialFrames, "AdvancementPlusWelcome") -- ESC closes it
+    self.welcome = f
+    local textW = WELCOME_W - 64
+    local blocks = {} -- { region, gap above }
+
+    local title = T.Text(f, 22, T.c.text, T.font.head)
+    title:SetText("Welcome to |cff35eebbAdvancement Plus|r")
+    blocks[#blocks + 1] = { title, 0 }
+    local sub = T.Text(f, 13, T.c.light, T.font.body)
+    sub:SetWidth(textW)
+    sub:SetText("A cleaner, faster Character Advancement window for Conquest of Azeroth, with Talents, Vanity and "
+        .. "Wardrobe in one place.")
+    blocks[#blocks + 1] = { sub, 8 }
+
+    local function Heading(text, color)
+        local h = T.Text(f, 12, color or T.c.accentHi, T.font.head)
+        h:SetText(text)
+        blocks[#blocks + 1] = { h, 22 }
+    end
+    local function Para(text)
+        local t = T.Text(f, 12, T.c.light, T.font.body)
+        t:SetWidth(textW)
+        t:SetText(text)
+        blocks[#blocks + 1] = { t, 6 }
+    end
+
+    Heading("HOW TO OPEN IT")
+    Para("Type |cfff3f4f5/adv|r, or tick the box below so your Talents key (N) opens it. The tabs under the "
+        .. "window switch between Talents, Vanity and Wardrobe, and the Settings button at the top holds the options.")
+
+    Heading("WHAT'S BETTER THAN THE DEFAULT WINDOW")
+    for _, point in ipairs(WELCOME_POINTS) do
+        local row = CreateFrame("Frame", nil, f)
+        row:SetWidth(textW)
+        local label = T.Text(row, 12, T.c.text, T.font.bold)
+        label:SetPoint("TOPLEFT", 0, 0)
+        label:SetText(point[1])
+        local text = T.Text(row, 12, T.c.light, T.font.body)
+        text:SetPoint("TOPLEFT", 84, 0)
+        text:SetWidth(textW - 84)
+        text:SetText(point[2])
+        row.text = text
+        blocks[#blocks + 1] = { row, 8 }
+    end
+
+    Heading("LOOKING FOR HEIRLOOMS?", T.c.added)
+    Para("Most heirlooms are bought from vendors in the major cities rather than from the Vanity tab, so look there "
+        .. "first. Some also come in Bazaar Tokens caches, such as Tiraxis's Experience Heirloom Cache. The Vanity tab "
+        .. "shows which heirlooms exist and which you already own.")
+
+    -- lay the blocks out top to bottom (wrapped text knows its height once it has a width)
+    local y = -28
+    for _, b in ipairs(blocks) do
+        local region, gap = b[1], b[2]
+        y = y - gap
+        region:SetPoint("TOPLEFT", f, "TOPLEFT", 32, y)
+        local fs = region.text or region
+        local h = math.max(fs:GetHeight() or 0, fs.GetStringHeight and fs:GetStringHeight() or 0)
+        if region.text then region:SetHeight(h) end
+        y = y - h
+    end
+
+    local check = T.Check(f, "Open Advancement Plus with the Talents key (N)")
+    check:SetPoint("TOPLEFT", f, "TOPLEFT", 32, y - 26)
+    check.onChange = function(on) UI:SetReplaceDefault(on) end
+    f.check = check
+
+    local go = T.Button(f, 150, 40, "Get started", "primary")
+    go:SetPoint("TOPRIGHT", f, "TOPRIGHT", -32, y - 16)
+    go:SetScript("OnClick", function() f:Hide() end)
+    f:SetHeight(-(y - 16 - 40 - 28))
+end
+
+function UI:ShowWelcome()
+    if not self.welcome then self:CreateWelcome() end
+    ns.db.welcomeShown, ns.db.replaceAsked = true, true
+    self.welcome.check:SetChecked(ns.db.replaceDefault)
+    self.welcome:Show()
+end
+
+local function OfferWelcome()
+    if ns.db.welcomeShown then return end
     local wait, delay = CreateFrame("Frame"), 4 -- let the login screens and chat settle first
     wait:SetScript("OnUpdate", function(self, elapsed)
         delay = delay - elapsed
         if delay > 0 then return end
         self:SetScript("OnUpdate", nil)
-        if not ns.db.replaceDefault and not ns.db.replaceAsked then StaticPopup_Show("ADVANCEMENTPLUS_WELCOME") end
+        if not ns.db.welcomeShown and not InCombatLockdown() then UI:ShowWelcome() end
     end)
 end
 
 ns.On("PLAYER_LOGIN", function()
     if not ns.db then return end
-    if ns.db.replaceDefault then
-        UI:UpdateReplaceDefault()
-    else
-        OfferReplace()
-    end
+    if ns.db.replaceDefault then UI:UpdateReplaceDefault() end
+    OfferWelcome()
 end)

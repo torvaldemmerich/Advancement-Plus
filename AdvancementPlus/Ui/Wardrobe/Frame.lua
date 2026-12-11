@@ -35,6 +35,7 @@ local SORTS = { { "SORT_ALPHABETICAL_ASC", "Name A–Z" }, { "SORT_ALPHABETICAL_
 local NEW_OUTFIT = "New Outfit"
 -- Slot buttons around the character (item category ids: 1 head ... 14 off hand; 15 / 16 illusions).
 local LEFT_SLOTS, RIGHT_SLOTS, WEAPON_SLOTS = { 1, 2, 3, 4, 6, 5, 7 }, { 8, 9, 10, 11 }, { 13, 14, 12 }
+local SLOT = 44 -- slot button size
 
 -- Saved settings (filters per section, last section; the search text too).
 local function S()
@@ -142,10 +143,11 @@ function WUI:CreateHeader()
     local close = T.Button(header, 36, 36, "X", "secondary")
     close:SetPoint("RIGHT", -20, 0)
     close:SetScript("OnClick", function() ns.UI.frame:Hide() end)
+    local settings = ns.UI:SettingsButton(header, close)
 
     -- The game's two display switches (shown as check boxes: on = visible).
     self.showSpells = T.Check(header, "Show spell visuals")
-    self.showSpells:SetPoint("RIGHT", close, "LEFT", -16, 0)
+    self.showSpells:SetPoint("RIGHT", settings, "LEFT", -16, 0)
     self.showItems = T.Check(header, "Show transmog")
     self.showItems:SetPoint("RIGHT", self.showSpells, "LEFT", -16, 0)
     local function Apply()
@@ -167,26 +169,78 @@ local function SlotButton(parent, categoryID, size)
     b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
     b:SetScript("OnClick", function(btn, mouse)
         if mouse == "RightButton" then
-            -- right-click: drop this slot's staged change and its preview
-            if WData.Pending(btn.category) then WData.ClearPending(btn.category) end
-            WUI:ClearPreview(btn.category)
+            -- right-click (like the game's Wardrobe): drop the staged change or preview; with none, go back to the
+            -- equipped item's own look
+            local category = btn.category
+            local previewed = WUI.previews and WUI.previews[category]
+            if WData.Pending(category) ~= nil or previewed then
+                if WData.Pending(category) ~= nil then WData.ClearPending(category) end
+                WUI:ClearPreview(category)
+            elseif WData.Current(category) ~= nil then
+                WData.Reset(category)
+            end
+            PlaySound("igMainMenuOptionCheckBoxOn")
             WUI:MarkDirty()
         else
             WUI:SetCategory("items", btn.category)
         end
     end)
+
+    -- a small "back to the item's own look" button in the corner while the slot is hovered
+    local reset = CreateFrame("Button", nil, b)
+    reset:SetSize(18, 18)
+    reset:SetPoint("TOPRIGHT", 5, 5)
+    reset:SetFrameLevel(b:GetFrameLevel() + 3)
+    T.Paint(reset, T.c.deep, T.c.border2, 1)
+    reset.icon = reset:CreateTexture(nil, "ARTWORK")
+    reset.icon:SetPoint("TOPLEFT", 2, -2)
+    reset.icon:SetPoint("BOTTOMRIGHT", -2, 2)
+    reset.icon:SetTexture("Interface\\Buttons\\UI-RotationLeft-Button-Up")
+    reset.icon:SetTexCoord(0.15, 0.85, 0.15, 0.85)
+    reset:SetScript("OnClick", function()
+        WUI:ClearPreview(b.category)
+        WData.Reset(b.category)
+        PlaySound("igMainMenuOptionCheckBoxOn")
+        WUI:MarkDirty()
+    end)
+    reset:SetScript("OnEnter", function(r)
+        T.SetBorder(r, T.c.accentHi)
+        GameTooltip:SetOwner(r, "ANCHOR_RIGHT")
+        GameTooltip:SetText("Back to your item's look", 1, 1, 1)
+        GameTooltip:AddLine("Show the item you have equipped in this slot as it really looks. Nothing changes until "
+            .. "you click Apply.", nil, nil, nil, true)
+        GameTooltip:Show()
+    end)
+    reset:SetScript("OnLeave", function(r)
+        T.SetBorder(r, T.c.border2)
+        GameTooltip:Hide()
+        if not b:IsMouseOver() then r:Hide() end
+    end)
+    reset:Hide()
+    b.reset = reset
+
     b:SetScript("OnEnter", function(btn)
         GameTooltip:SetOwner(btn, "ANCHOR_RIGHT")
         GameTooltip:SetText(WData.CategoryName(btn.category), 1, 1, 1)
-        local id = WData.Pending(btn.category) or WData.Current(btn.category)
+        local pending = WData.Pending(btn.category)
+        local id = pending or WData.Current(btn.category)
         local info = id and WData.Info(id)
         if info and info.name then GameTooltip:AddLine(info.name, T.c.light[1], T.c.light[2], T.c.light[3]) end
-        if WData.Pending(btn.category) then
-            GameTooltip:AddLine("Changed (not applied yet). Right-click to undo.", T.c.added[1], T.c.added[2], T.c.added[3], true)
+        local c = T.c.added
+        if pending == WData.RESET then
+            GameTooltip:AddLine("Back to your item's own look (not applied yet). Right-click to undo.", c[1], c[2], c[3], true)
+        elseif pending then
+            GameTooltip:AddLine("Changed (not applied yet). Right-click to undo.", c[1], c[2], c[3], true)
+        elseif WData.Current(btn.category) ~= nil then
+            GameTooltip:AddLine("Right-click to go back to your item's own look.", T.c.muted[1], T.c.muted[2], T.c.muted[3], true)
         end
         GameTooltip:Show()
+        T.Shown(btn.reset, btn.category < 15 and WData.CanReset(btn.category))
     end)
-    b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    b:SetScript("OnLeave", function(btn)
+        GameTooltip:Hide()
+        if not btn.reset:IsMouseOver() then btn.reset:Hide() end
+    end)
     return b
 end
 
@@ -243,18 +297,21 @@ function WUI:CreateCharacter()
     hint:SetPoint("BOTTOM", 0, 6)
     hint:SetText("Drag to turn  ·  wheel to zoom")
 
-    local function Column(ids, anchorPoint, x)
-        for i, id in ipairs(ids) do
-            local b = SlotButton(left, id, 44)
-            b:SetPoint(anchorPoint, left, anchorPoint, x, -12 - (i - 1) * 50)
+    local function Column(ids)
+        local list = {}
+        for _, id in ipairs(ids) do
+            local b = SlotButton(left, id, SLOT)
+            list[#list + 1] = b
             self.slotButtons[#self.slotButtons + 1] = b
         end
+        return list
     end
-    Column(LEFT_SLOTS, "TOPLEFT", 12)
-    Column(RIGHT_SLOTS, "TOPRIGHT", -12)
+    self.leftSlots = Column(LEFT_SLOTS)
+    self.rightSlots = Column(RIGHT_SLOTS)
+    left:SetScript("OnSizeChanged", function() WUI:LayoutSlots() end)
     for i, id in ipairs(WEAPON_SLOTS) do
-        local b = SlotButton(left, id, 44)
-        b:SetPoint("BOTTOM", left, "BOTTOM", (i - 2) * 60, 40)
+        local b = SlotButton(left, id, SLOT)
+        b:SetPoint("BOTTOM", left, "BOTTOM", (i - 2) * 70, 40)
         self.slotButtons[#self.slotButtons + 1] = b
         local illusion = (id == 13 and 15) or (id == 14 and 16) or nil
         if illusion then
@@ -262,6 +319,25 @@ function WUI:CreateCharacter()
             ib:SetPoint("TOP", b, "BOTTOM", 0, -4)
             self.slotButtons[#self.slotButtons + 1] = ib
         end
+    end
+end
+
+-- Slot columns spread over the panel's height like the game's Wardrobe: the left column from top to just above
+-- the weapons, the right column (4 slots) centred on it, the same pitch for both.
+function WUI:LayoutSlots()
+    local left = self.left
+    local h = left:GetHeight()
+    if not h or h < 200 then return end
+    local top, bottomArea = 12, 112 -- the weapons row and the illusions under it
+    local pitch = math.max(50, math.min(84, (h - top - bottomArea - SLOT) / (#LEFT_SLOTS - 1)))
+    for i, b in ipairs(self.leftSlots) do
+        b:ClearAllPoints()
+        b:SetPoint("TOPLEFT", left, "TOPLEFT", 12, -top - (i - 1) * pitch)
+    end
+    local rightTop = top + ((#LEFT_SLOTS - 1) - (#RIGHT_SLOTS - 1)) * pitch / 2
+    for i, b in ipairs(self.rightSlots) do
+        b:ClearAllPoints()
+        b:SetPoint("TOPRIGHT", left, "TOPRIGHT", -12, -rightTop - (i - 1) * pitch)
     end
 end
 
@@ -790,6 +866,10 @@ function WUI:RenderCharacter()
         local pending, current = WData.Pending(b.category), WData.Current(b.category)
         local info = (pending or current) and WData.Info(pending or current)
         local icon = info and info.displayID and info.displayType == "APPEARANCE_DISPLAY_TYPE_ITEM" and GetItemIcon(info.displayID)
+        if info and info.reset then
+            local _, slot = WData.EquippedItem(b.category)
+            icon = slot and GetInventoryItemTexture("player", slot)
+        end
         if not icon then
             local _, catIcon = C_AppearanceCollection.GetCategoryInfo(b.category)
             icon = catIcon
@@ -917,6 +997,17 @@ function WUI:ClearAll()
     self.search:ClearFocus()
     self.searchAt = nil
     self:Requery()
+end
+
+-- The window opened with "Remember filters and search" off: no filters, no search, the first section and category.
+function WUI:ResetFilters()
+    local s = S()
+    s.own, s.sort, s.search, s.section = "all", DEFAULT_SORT, "", "items"
+    wipe(s.qual)
+    wipe(s.types)
+    wipe(s.category)
+    if self.search then self.search:SetText("") end
+    self.searchAt = nil
 end
 
 function WUI:SetSection(key)

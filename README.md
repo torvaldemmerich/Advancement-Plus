@@ -66,7 +66,8 @@ Click your spec name at the top to see all specializations and switch between th
 - **A proper preview**: drag to turn the model, scroll to zoom. Mounts and pets show their model, gear is shown
   on your own character.
 - **Favourites**: right-click an item to star it.
-- Your filters, view and favourites are remembered.
+- Your view and favourites are remembered. Filters and search start fresh each time you open the window, unless
+  you tick **Remember filters and search** in Settings.
 
 ### Wardrobe tab
 
@@ -78,6 +79,10 @@ Click your spec name at the top to see all specializations and switch between th
 - **Click a look** to see it on your character. If you have collected it, it's picked straight away and listed
   in the **Changes** bar at the bottom. Looks you haven't collected are dimmed: click them to preview them.
 - **Nothing changes until Apply.** **Undo** drops your picks; right-click a slot to undo just that slot.
+- **Back to your item's look**: right-click a slot with no change staged (or use the small arrow on its corner) to
+  show the item you have equipped as it really looks, instead of searching for it again.
+- **Slots spaced like the game's own Wardrobe**: the left column runs the full height, the right column sits
+  centred beside it.
 - **Filters you can see**: Collected / Not collected, quality, and armor type (weapon types on weapon slots),
   plus sort and search, and **Clear all** to start over.
 - **Incarnations, Cosmetics and Sets** have their own sections. Sets show how many pieces you have.
@@ -123,11 +128,17 @@ Type these in the chat box.
 | `/adv vanity` | Open the window on the Vanity tab |
 | `/adv wardrobe` | Open the window on the Wardrobe tab |
 | `/adv replace on` | Your Talents key (N) opens Advancement Plus instead of the default window. `/adv replace off` switches back. |
+| `/adv welcome` | Show the welcome screen again |
 | `/adv classic` | Open the default Character Advancement window |
-| `/adv scale 0.9` | Make the window bigger or smaller (from 0.5 to 1.5); the Scale slider under the window does the same |
+| `/adv scale 0.9` | Make the window bigger or smaller (from 0.5 to 1.5); the scale slider in Settings does the same |
 | `/adv help` | Shows the list of commands |
 
-`/advplus` works as well as `/adv`. The first time you log in with the addon it asks once whether your Talents key should open it. If you said no, a check box under the window, "Open Advancement Plus with the Talents key (N)", switches it later; `/adv replace` does the same.
+`/advplus` works as well as `/adv`. The first time you log in with the addon, a welcome screen explains how to use
+it and lets you choose whether your Talents key (N) opens it. The **Settings** button at the top of the window
+has the same choice, **Remember filters and search**, the window scale, and a way to see the welcome screen
+again; `/adv replace on|off` switches the Talents key too.
+
+Every text box has an **x** at its end to clear what you typed.
 
 For troubleshooting only (you won't need these normally): `/adv debug` prints what the addon reads from the
 game, and `/adv vanitydump` / `/adv wardrobedump` save the Vanity or Wardrobe data for a bug report (add

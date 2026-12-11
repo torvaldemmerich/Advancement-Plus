@@ -119,9 +119,10 @@ function VPreview.Create(parent, owner)
     self.autoDeliver:SetPoint("BOTTOMLEFT", 14, 14)
     self.autoDeliver.onChange = function(on) ns.db.vanityAutoDeliver = on end
 
+    -- only a width: the note grows upwards to as many lines as its text needs (a fixed height cuts it with "...")
     self.note = T.Text(f, 11, T.c.muted, T.font.body)
-    self.note:SetPoint("BOTTOMLEFT", self.autoDeliver, "TOPLEFT", 0, 8)
-    self.note:SetPoint("RIGHT", f, "RIGHT", -14, 0)
+    self.note:SetPoint("BOTTOMLEFT", self.autoDeliver, "TOPLEFT", 0, 6)
+    self.note:SetWidth(WIDTH - 28)
     self.note:SetJustifyH("CENTER")
 
     self.action = T.Button(f, WIDTH - 28, 40, "", "primary")

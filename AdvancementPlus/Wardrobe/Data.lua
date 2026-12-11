@@ -230,7 +230,11 @@ end
 -- Facts about one appearance (cached per id; collected state is read live). Outfits are listed by name; they are
 -- cached too, so the grid sees the same entry on every refresh and does not re-dress the outfit models each time.
 local infoCache, outfitCache = {}, {}
+-- Appearance 0 staged on a slot: back to the equipped item's own look (the game's Wardrobe does the same).
+WData.RESET = 0
+local RESET_INFO = { id = 0, reset = true, name = "Your item's own look", collected = true }
 function WData.Info(id)
+    if id == WData.RESET then return RESET_INFO end
     if type(id) ~= "number" then
         local outfit = outfitCache[id]
         if not outfit then
@@ -285,6 +289,28 @@ function WData.PendingList()
         end
     end
     return list
+end
+
+-- The slot can go back to the item's own look: it has a look on it, or a different one staged.
+function WData.CanReset(categoryID)
+    local pending = WData.Pending(categoryID)
+    if pending == WData.RESET then return false end
+    return WData.Current(categoryID) ~= nil or pending ~= nil
+end
+
+-- Stages "the item's own look" (or just drops the staged change when there is no look on the slot).
+function WData.Reset(categoryID)
+    if WData.Current(categoryID) ~= nil then
+        WData.SetPending(categoryID, WData.RESET)
+    else
+        WData.ClearPending(categoryID)
+    end
+end
+
+-- The item equipped in an appearance category's slot (nil for illusions and slots without an item).
+function WData.EquippedItem(categoryID)
+    local slot = AppearanceUtil and AppearanceUtil.GetCategorySlotID and AppearanceUtil.GetCategorySlotID(categoryID)
+    return slot and GetInventoryItemID("player", slot) or nil, slot
 end
 
 function WData.ClearAllPending()

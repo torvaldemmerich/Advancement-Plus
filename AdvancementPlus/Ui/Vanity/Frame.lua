@@ -116,9 +116,10 @@ function VUI:CreateHeader()
     self.close:SetPoint("RIGHT", -20, 0)
     self.close:SetScript("OnClick", function() ns.UI.frame:Hide() end)
 
+    local settings = ns.UI:SettingsButton(header, self.close)
     local tokens = T.Panel(header, T.c.window, T.c.border2, "round")
     tokens:SetSize(170, 36)
-    tokens:SetPoint("RIGHT", self.close, "LEFT", -14, 0)
+    tokens:SetPoint("RIGHT", settings, "LEFT", -14, 0)
     tokens:EnableMouse(true)
     tokens:SetScript("OnEnter", function(b)
         GameTooltip:SetOwner(b, "ANCHOR_BOTTOM")
@@ -614,6 +615,21 @@ function VUI:SetView(view)
     ns.db.vanityView = view
     self.list:SetView(view)
     self:Refresh()
+end
+
+-- The window opened with "Remember filters and search" off: no filters, no search, default sort. Settings stay
+-- (Hide not sold, list or grid view, favourites).
+function VUI:ResetFilters()
+    local f = Filter()
+    f.category, f.own, f.heirloom, f.vanity, f.afford, f.sort = "All", "all", false, false, false, "name"
+    wipe(f.subs)
+    wipe(f.materials)
+    self.search = ""
+    ns.db.vanitySearch = ""
+    if self.searchBox then
+        self.searchBox:SetText("")
+        self.searchBox:UpdatePlaceholder()
+    end
 end
 
 -- keepSearch: clear the filters but keep the search text ("Search everywhere").
